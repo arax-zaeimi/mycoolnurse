@@ -181,6 +181,9 @@ async function admin(req: Req, caller: Caller, deps: Deps): Promise<Res> {
 
 // ── Router ─────────────────────────────────────────────────────────────
 export async function route(req: Req, deps: Deps): Promise<Res> {
+  // A browser's CORS preflight. On AWS the HTTP API passes it to the function and adds
+  // the CORS headers to whatever comes back, so it must succeed before any sign-in check.
+  if (req.method === 'OPTIONS') return { status: 204, body: null };
   const caller = await callerFrom(req.headers.authorization);
   if (caller === 'invalid') return err(401, 'invalid_token');
   const { method, path } = req;

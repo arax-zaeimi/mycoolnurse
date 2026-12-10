@@ -16,5 +16,6 @@ export async function handler(ev: APIGatewayProxyEventV2): Promise<APIGatewayPro
     body,
     ip: ev.requestContext.http.sourceIp,
   }, deps);
+  if (res.status === 204) return { statusCode: 204, headers: res.headers };
   return { statusCode: res.status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...res.headers }, body: JSON.stringify(res.body) };
 }

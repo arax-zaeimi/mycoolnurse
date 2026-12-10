@@ -26,6 +26,10 @@ const lesson = (id: string, src = 'https://www.nhlbi.nih.gov/health/ventilator/r
     { k: 'mcq', q: 'Which?', opts: ['A', 'B'], a: 0, why: 'Because.', src }],
 });
 
+test('browser preflight checks succeed on every route, signed in or not', async () => {
+  for (const p of ['/admin/overview', '/ask', '/me/progress', '/nope']) assert.equal((await call('OPTIONS', p)).status, 204);
+});
+
 test('guests and nurses cannot reach admin routes', async () => {
   assert.equal((await call('GET', '/admin/overview')).status, 401);
   assert.equal((await call('GET', '/admin/overview', undefined, 'Dev nurse')).status, 403);
