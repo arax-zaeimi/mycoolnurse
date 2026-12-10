@@ -232,7 +232,10 @@ export class UnitScene implements SceneCtl {
       ctx.font = '700 76px Fredoka, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(d.name.length > 6 ? 'DIALYSIS' : d.name, w / 2, h / 2 + 4);
+      const SIGN: Record<string, string> = { hd: 'DIALYSIS', mh: 'MENTAL HEALTH' };
+      const label = SIGN[d.id] ?? d.name;
+      if (label.length > 9) ctx.font = ctx.font.replace(/\d+px/, (px) => `${Math.round(parseInt(px) * 9 / label.length * 1.15)}px`);
+      ctx.fillText(label, w / 2, h / 2 + 4);
     });
     this.owned.push(sign);
     const signM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.6), new THREE.MeshBasicMaterial({ map: sign, transparent: true, toneMapped: false }));
@@ -400,6 +403,32 @@ export class UnitScene implements SceneCtl {
           g.add(pump);
           tube([[px + k * 0.14, 0.85, 0.6], [side * 0.95, 1.0, 0.4 + k * 0.1], [side * 0.45, 0.98, 0.1 + k * 0.08]], c);
         }
+        break;
+      }
+      case 'calm': {
+        // Comfort corner: armchair, potted plant and a warm reading lamp.
+        const seat = mesh(new THREE.BoxGeometry(0.55, 0.22, 0.5), 0x2ec4b6, L);
+        seat.position.set(px, 0.32, 0.4);
+        const back = mesh(new THREE.BoxGeometry(0.55, 0.5, 0.12), 0x2ec4b6, L);
+        back.position.set(px, 0.6, 0.62);
+        const cushion = mesh(new THREE.BoxGeometry(0.42, 0.08, 0.36), 0xfff3b0, 0.012);
+        cushion.position.set(px, 0.46, 0.38);
+        const pot = mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.24, 14), 0xe76f51, L);
+        pot.position.set(px, 0.12, -0.05);
+        g.add(seat, back, cushion, pot);
+        for (let k = 0; k < 5; k++) {
+          const leaf = mesh(new THREE.ConeGeometry(0.07, 0.42, 8), 0x52b788, 0.012);
+          const a = (k / 5) * Math.PI * 2;
+          leaf.position.set(px + Math.cos(a) * 0.06, 0.42, -0.05 + Math.sin(a) * 0.06);
+          leaf.rotation.set(Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45);
+          leaf.userData.sway = k;
+          g.add(leaf);
+        }
+        const lampPole = mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.5, 8), 0x9aa3d6, 0);
+        lampPole.position.set(px + side * 0.32, 0.75, 0.7);
+        const shade = mesh(new THREE.ConeGeometry(0.18, 0.2, 16, 1, true), 0xffd166, L);
+        shade.position.set(px + side * 0.32, 1.55, 0.7);
+        g.add(lampPole, shade);
         break;
       }
       case 'iv': {
@@ -623,6 +652,7 @@ export class UnitScene implements SceneCtl {
       b.g.traverse((o) => {
         if (o.userData.breathe) o.scale.y = 1 + Math.sin(t * 2.2 + b.x) * 0.25;
         if (o.userData.spin) o.rotation.y += dt * 6;
+        if (o.userData.sway !== undefined) o.rotation.y = Math.sin(t * 1.3 + (o.userData.sway as number)) * 0.18;
       });
     }
 

@@ -16,11 +16,16 @@ Production build: `npm run build` → `dist/` (static files, host anywhere).
 
 | Screen | What happens |
 | --- | --- |
-| **Home** | Nova, the mascot (tap her!), your level/XP, *Tonight's buddy*, and the three modes. |
-| **Pick your unit** | ICU · CCU · Hemodialysis · ER (Peds, L&D, Med‑Surg, OR are teased as *coming soon*). |
+| **Home** | Nova, the mascot (tap her!), your level/XP, *Tonight's buddy*, the three game modes and the learning hub. |
+| **Pick your unit** | ICU · CCU · Hemodialysis · ER · Mental Health (Peds, L&D, Med‑Surg, OR are teased as *coming soon*). |
 | **Shift** | A 3D ward with 6 beds, live ECG monitors and unit-specific equipment. Beds start alarming; tap one, read the case and vitals, and pick the right **Med Buddy**. Stabilize 10 patients before the **CHAOS** meter hits 100%. |
 | **Suffix Smash** | 45-second arcade round: a drug name drops in, and you smash its family (‑olol, ‑pril, ‑sartan, ‑prazole…). |
-| **Med Squad** | Your collection: every buddy you've met, with a full profile and mastery stars. |
+| **Med Squad** | Your collection: every buddy you've met, with a full profile and mastery stars. Each profile links to the drug's official label. |
+| **Drug Library** | 212 medications nurses meet on the units, searchable by name, brand or class, with filters for unit, ISMP high-alert and boxed warnings. Each drug page shows the official label, Canadian products and DINs, label-sourced interactions and its sources. |
+| **Live search** | If the library doesn't have a drug, the app looks it up live in official databases (RxNorm, the FDA label, Health Canada's DPD and MedlinePlus) and shows the result on the same page. |
+| **Interaction checker** | Pick any two drugs. It reads both FDA labels live and quotes every sentence where one names the other or its class, tagged by the label's own wording (contraindicated, avoid, serious, monitor). |
+| **Standards** | Medication standards from every Canadian nursing regulator (CNO, OIIQ, BCCNM, CRNA, CRNS, CRNM, CNNB, NSNMR, PEICNM, NLCN, CNNN, YRNA), the CNA Code of Ethics, the ISMP Canada high-alert list and a 10-scenario Standards Quiz. |
+| **NCLEX Lab** | The 2026 NCLEX-RN Test Plan (client-needs chart, the six clinical judgment steps, the pharmacology activity statements) and six-step clinical judgment case studies. |
 
 Fun mechanics: combos, a ☕ coffee break that freezes time (earned with combos), Safety Check bonus questions, star ratings, XP and nurse ranks (Fresh Grad → Unit Legend), haptics and synthesized sound.
 
@@ -43,7 +48,39 @@ Learning loops:
 4. **Spaced practice**: cases for meds with low mastery or never seen come up more often.
 5. **Suffix Smash**: learn name stems once, recognise dozens of drugs.
 
-Content: 30 Med Buddies, 40 cases, 12 drug-name families. It lives in [src/data/](src/data/) and is easy to extend.
+Content: 39 Med Buddies, 49 cases, 12 drug-name families, 212 library drugs, 12 regulators and 2 NCLEX-style case studies. It lives in [src/data/](src/data/) and [public/library/](public/library/).
+
+## Sources (official only)
+
+Every clinical fact in the app comes from one of these, and the app links to it:
+
+| Content | Source |
+| --- | --- |
+| Drug labels (indications, warnings, dosing, interactions) | FDA Structured Product Labeling through the [openFDA drug label API](https://open.fda.gov/apis/drug/label/), linked to [DailyMed](https://dailymed.nlm.nih.gov/) |
+| Canadian products, DINs, schedules, routes, ATC | Health Canada [Drug Product Database](https://www.canada.ca/en/health-canada/services/drugs-health-products/drug-products/drug-product-database.html) (data extract and API; Open Government Licence – Canada) |
+| Drug classes, name normalization | NLM [RxNorm / RxClass](https://lhncbc.nlm.nih.gov/RxNav/) |
+| Plain-language summaries (live search) | NLM [MedlinePlus Connect](https://medlineplus.gov/medlineplus-connect/overview/) |
+| High-alert medications | [ISMP Canada, Canadian High-Alert Medication List (2024)](https://ismpcanada.ca/) |
+| Nursing standards | Each provincial or territorial regulator's own documents, linked per point in [src/data/standards.ts](src/data/standards.ts) |
+| Ethics | [CNA Code of Ethics for Nurses (2025)](https://cna-aiic.ca/en/nursing/regulated-nursing-in-canada/nursing-ethics/2025-coe) |
+| NCLEX-RN | NCSBN, [2026 NCLEX-RN Test Plan](https://www.ncsbn.org/files/2026_rn_test-plan.pdf) |
+| ASA in a heart attack | [Heart & Stroke Foundation of Canada](https://www.heartandstroke.ca/heart-disease/conditions/heart-attack) |
+
+Things to know:
+
+- **Labels are US labels.** Health Canada product monographs aren't available as an open API, so the app shows the FDA label and links each drug to its DPD record, where the Canadian monograph lives. They can differ.
+- **Interactions are text matches.** The checker quotes what the labels say. It isn't a full interaction database, and "not mentioned" doesn't mean safe.
+- **ONA vs CNO.** The Ontario Nurses' Association is the union. Ontario's practice standards come from the regulator, the College of Nurses of Ontario.
+- **Case values use Canadian SI units** (mmol/L, g/L, µmol/L).
+
+## Rebuilding the Drug Library
+
+```bash
+node scripts/build-library.mjs              # downloads the Health Canada extract, then queries openFDA and RxClass
+node scripts/build-library.mjs --dpd <dir>  # or reuse an unzipped DPD extract (allfiles.zip)
+```
+
+The list of drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Add an entry there and rebuild. API responses are cached in `scripts/.cache/` (git-ignored). The output goes to `public/library/` (one JSON file per drug, plus `index.json` and `rules.json`).
 
 > ⚠️ Learning tool, not a clinical reference. Always follow orders, drug references and facility protocols.
 > Content should get a review by a clinical educator / pharmacist before release.
@@ -52,11 +89,16 @@ Content: 30 Med Buddies, 40 cases, 12 drug-name families. It lives in [src/data/
 
 ```
 src/
-  data/        meds.ts (buddies + cases), departments.ts, stems.ts
+  data/        meds.ts (buddies + cases), departments.ts, stems.ts,
+               standards.ts (Canadian regulators), nclex.ts (test plan + case studies)
+  library/     api.ts (library loading, live official-API lookups, interaction checker)
   engine/      gfx.ts (renderer, toon shading, outlines), mascot.ts (Nova),
                homeScene.ts (hub), unitScene.ts (the 3D ward)
   game/        shift.ts (core loop + HUD), smash.ts (Suffix Smash)
-  ui/          screens.ts, buddy.ts (CSS Med Buddy characters), dom.ts, router.ts
+  ui/          screens.ts, library.ts (Drug Library, live search, checker),
+               learn.ts (Standards, quiz, NCLEX Lab), buddy.ts, dom.ts, router.ts
+scripts/       build-library.mjs, formulary.mjs
+public/library generated drug data
   core/        store.ts (local save), fx.ts (sound + haptics)
 ```
 
