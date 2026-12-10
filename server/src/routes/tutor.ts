@@ -1,0 +1,45 @@
+// POST /ask: the Nova tutor, for guests and signed-in nurses.
+import { ok, err, parse, day, type Handler } from '../http.js';
+import { getSettings, engineOf } from '../settings.js';
+import { getKeys } from '../keys.js';
+import { gatherDocs } from '../sources.js';
+import { AiError } from '../ai/types.js';
+
+interface AskBody { q?: string; urls?: unknown; drug?: unknown; device?: unknown }
+
+/** App-facing error for each way the AI can fail. */
+const AI_ERRORS = { no_key: 'off', key_rejected: 'ai_unavailable', failed: 'ai_error' } as const;
+
+export const ask: Handler = async (req, caller, { store, answer }) => {
+  const s = await getSettings(store);
+  if (!s.tutorEnabled) return err(503, 'off');
+  const b = parse<AskBody>(req) || {};
+  const q = typeof b.q === 'string' ? b.q.trim().slice(0, 500) : '';
+  if (q.length < 3) return err(400, 'empty');
+
+  // Limits: per minute per nurse (or device + IP for guests), per minute per IP, and per day.
+  const device = typeof b.device === 'string' ? b.device.slice(0, 64) : '';
+  const who = caller ? `u:${caller.sub}` : `d:${device}:${req.ip}`;
+  const minute = Math.floor(Date.now() / 60000);
+  const [perMin, perIp, perDay] = await Promise.all([
+    store.hit(`${who}:m${minute}`, 120),
+    store.hit(`ip:${req.ip}:m${minute}`, 120),
+    store.hit(`${caller ? who : `ip:${req.ip}`}:d${day()}`, 2 * 86400),
+  ]);
+  if (perMin > s.perMinute || perIp > s.perMinute * 4) return err(429, 'rate_limited');
+  if (perDay > (caller ? s.userPerDay : s.guestPerDay)) return err(429, caller ? 'daily_limit' : 'guest_daily_limit');
+
+  const urls = Array.isArray(b.urls) ? b.urls.filter((u): u is string => typeof u === 'string') : [];
+  const docs = await gatherDocs(urls, typeof b.drug === 'string' ? b.drug : undefined);
+  if (!docs.length) return err(502, 'no_sources');
+
+  try {
+    const a = await answer(await getKeys(), engineOf(s), docs, q);
+    await store.addUsage(day(), a.provider, a.model, a.usage.input, a.usage.output);
+    return ok({ parts: a.parts, sources: a.sources, refused: a.refused, truncated: a.truncated });
+  } catch (e) {
+    const code = e instanceof AiError ? e.code : 'failed';
+    console.error('ask failed:', code, (e as Error).message);
+    return err(502, AI_ERRORS[code]);
+  }
+};

@@ -1,11 +1,12 @@
 import { UnitScene } from '../engine/unitScene';
 import { setScene, tickers } from '../engine/gfx';
-import { CASES, MED, MEDS, PATIENTS, type Case } from '../data/meds';
-import type { Dept } from '../data/departments';
+import { CASES, MEDS, PATIENTS, type Case, type Patient } from '../data/meds';
+import { UNIT_LABEL, type Dept } from '../data/departments';
 import { save, persist, medProg } from '../core/store';
 import { sfx, buzz } from '../core/fx';
-import { buddyHTML, ROUTE_LABEL } from '../ui/buddy';
 import { el, $, actions, shuffle, pick, clamp } from '../ui/dom';
+import { answerQuiz } from '../ui/quiz';
+import { caseSheet, learnBlock, rightPickSheet, wrongPickSheet } from './shiftSheets';
 
 export interface ShiftResult {
   dept: Dept;
@@ -23,7 +24,6 @@ export interface ShiftResult {
   log: { med: string; ok: boolean }[];
 }
 
-type Patient = (typeof PATIENTS)[number];
 interface Slot {
   status: 'calm' | 'crisis' | 'stable';
   c?: Case;
@@ -35,7 +35,24 @@ interface Slot {
   bubble?: HTMLElement;
 }
 
-const TARGET = 10;
+/** Game balance. Chaos runs from 0 to 100; the shift is lost at 100. */
+const RULES = {
+  target: 10, // patients to stabilise to finish the shift
+  beds: 6,
+  maxCrises: 4, // most beds in crisis at once
+  chaosPerCrisisPerSec: 0.32,
+  chaosOnCrash: 18, // a patient's timer ran out
+  chaosOnWrongPick: 12,
+  chaosOffOnSave: 8,
+  chaosOffOnSafetyCheck: 4,
+  safetyBonus: 50,
+  coffeeFreezeSecs: 6,
+  coffeeEveryCombo: 4, // a free coffee every 4 saves in a row
+  bedRestSecs: 5, // a bed stays quiet this long after a crash or wrong pick
+  stableSecs: 6, // a saved patient shows as stable this long
+  timeCutAtTarget: 7, // case timers are this many seconds shorter by the last patient
+};
+const TARGET = RULES.target;
 
 export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftResult) => void; onQuit: () => void; onRestart: () => void }) {
   const scene = new UnitScene(dept);
@@ -62,7 +79,7 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
     <div class="hud-bottom">
       <button class="coffee-btn" data-a="coffee" aria-label="Coffee break"><span class="cup">☕</span><b class="coffee-n">1</b></button>
       <div class="hint">Get ready…</div>
-      <div class="unit-chip">${dept.emoji} ${dept.id === 'hd' ? 'HD' : dept.id === 'mh' ? 'MH' : dept.name}</div>
+      <div class="unit-chip">${dept.emoji} ${UNIT_LABEL[dept.id]}</div>
     </div>
     <div class="sheet-wrap"><div class="sheet-dim"></div><div class="sheet"></div></div>
     <div class="overlay intro open">
@@ -104,7 +121,7 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
   };
 
   // ── State ──
-  const slots: Slot[] = Array.from({ length: 6 }, () => ({ status: 'calm' as const, t: 0, max: 1, cool: 0 }));
+  const slots: Slot[] = Array.from({ length: RULES.beds }, () => ({ status: 'calm' as const, t: 0, max: 1, cool: 0 }));
   let running = false, paused = false, ended = false;
   let chaos = 0, score = 0, combo = 0, bestCombo = 0, stabilized = 0;
   let correct = 0, wrong = 0, missed = 0, bonus = 0;
@@ -153,7 +170,7 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
   }
 
   function spawn() {
-    const free = slots.map((s, i) => i).filter((i) => slots[i].status === 'calm' && slots[i].cool <= 0 && i !== openIdx);
+    const free = slots.map((_, i) => i).filter((i) => slots[i].status === 'calm' && slots[i].cool <= 0 && i !== openIdx);
     if (!free.length) return;
     const c = pickCase();
     if (!c) return;
@@ -164,7 +181,7 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
     s.p = pick(PATIENTS.filter((p) => !used.has(p.name)));
     s.opts = undefined;
     const progress = stabilized / TARGET;
-    s.max = s.t = dept.caseTime - progress * 7;
+    s.max = s.t = dept.caseTime - progress * RULES.timeCutAtTarget;
     s.status = 'crisis';
     recent.push(c.id);
     if (recent.length > 4) recent.shift();
@@ -183,10 +200,10 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
     const s = slots[i];
     removeBubble(i);
     s.status = 'calm';
-    s.cool = 5;
+    s.cool = RULES.bedRestSecs;
     missed++;
     combo = 0;
-    chaos += 18;
+    chaos += RULES.chaosOnCrash;
     log.push({ med: s.c!.med, ok: false });
     const mp = medProg(s.c!.med);
     mp.seen++;
@@ -231,24 +248,7 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
 
   function renderCase(i: number) {
     const s = slots[i];
-    const c = s.c!;
-    const p = s.p!;
-    hud.sheet.innerHTML = `
-      <div class="sheet-grab"></div>
-      <div class="pt-row">
-        <div class="pt-ava">${p.emoji}</div>
-        <div class="pt-meta"><b>${p.name}, ${p.age}</b><small>Bed ${i + 1} · ${dept.name}</small></div>
-        <button class="later" data-a="later">Later ↩</button>
-      </div>
-      <div class="case-head"><span class="case-ic">${c.icon}</span><h3>${c.title}</h3></div>
-      <p class="case-story">${c.story}</p>
-      <div class="vitals">${c.vitals.map((v) => `<span class="vital${v.bad ? ' bad' : ''}"><small>${v.k}</small>${v.v}</span>`).join('')}</div>
-      <div class="pick-label">Pick your Med Buddy 👇</div>
-      <div class="opts">${s.opts!.map((id, k) => {
-        const m = MED[id];
-        return `<button class="opt" data-a="pick" data-id="${id}" style="--c1:${m.c1};--c2:${m.c2};animation-delay:${k * 70}ms">
-          ${buddyHTML(m, 's')}<b>${m.name}</b><small>${m.cls}</small></button>`;
-      }).join('')}</div>`;
+    hud.sheet.innerHTML = caseSheet(i, dept, s.c!, s.p!, s.opts!);
   }
 
   function answer(id: string) {
@@ -269,9 +269,9 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
       score += pts;
       stabilized++;
       correct++;
-      chaos = Math.max(0, chaos - 8);
+      chaos = Math.max(0, chaos - RULES.chaosOffOnSave);
       s.status = 'stable';
-      s.cool = 6;
+      s.cool = RULES.stableSecs;
       scene.setStatus(i, 'stable');
       scene.burst(i, true);
       scene.nurse.setMood('cheer', 1.6);
@@ -281,95 +281,40 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
       mp.mastery = Math.min(5, mp.mastery + 1);
       floatAt(i, `+${pts}`, 'good');
       if (combo >= 2) toast(`🔥 Combo x${combo}!`, 'good');
-      if (combo > 0 && combo % 4 === 0) { coffee++; toast('☕ Combo reward: +1 coffee!', 'good'); }
-      renderGood(c, pts);
+      if (combo % RULES.coffeeEveryCombo === 0) { coffee++; toast('☕ Combo reward: +1 coffee!', 'good'); }
+      hud.sheet.innerHTML = rightPickSheet(c, pts, RULES.safetyBonus);
     } else {
       wrong++;
       combo = 0;
-      chaos += 12;
+      chaos += RULES.chaosOnWrongPick;
       s.status = 'calm';
-      s.cool = 5;
+      s.cool = RULES.bedRestSecs;
       scene.setStatus(i, 'calm');
       scene.burst(i, false);
       scene.nurse.setMood('oops', 1.6);
       sfx.wrong();
       buzz([40, 60, 40]);
       mp.mastery = Math.max(0, mp.mastery - 1);
-      renderBad(c, id);
+      hud.sheet.innerHTML = wrongPickSheet(c, id);
     }
     persist();
   }
 
-  function learnBlock(id: string) {
-    const m = MED[id];
-    return `<div class="learn">
-      <div class="learn-row"><b>⚠️ Watch out</b><ul>${m.watch.map((w) => `<li>${w}</li>`).join('')}</ul></div>
-      ${m.sidekick ? `<div class="learn-row"><b>🤝 Sidekick</b><p>${m.sidekick}</p></div>` : ''}
-      <div class="learn-row hook"><b>🧠 Memory hook</b><p>${m.hook}</p></div>
-    </div>`;
-  }
-
-  function renderGood(c: Case, pts: number) {
-    const m = MED[c.med];
-    const answers = shuffle([{ t: m.quiz.a, ok: 1 }, { t: m.quiz.b, ok: 0 }]);
-    hud.sheet.innerHTML = `
-      <div class="sheet-grab"></div>
-      <div class="res-head good"><span class="res-badge">✅ Stabilized!</span><b class="res-pts">+${pts}</b></div>
-      <div class="hero-row">
-        ${buddyHTML(m, 'l', 'wow')}
-        <div class="hero-txt">
-          <small class="nick" style="--c1:${m.c1}">${m.nick}</small>
-          <h3>${m.name}</h3>
-          <div class="brand">${m.brand} · ${ROUTE_LABEL[m.shape]}</div>
-          <div class="speech">“${m.says}”</div>
-        </div>
-      </div>
-      <div class="power"><b>🦸 Superpower</b><p>${m.power}</p></div>
-      <div class="quiz" data-med="${m.id}">
-        <div class="quiz-q"><span class="quiz-tag">⚡ SAFETY CHECK <em>+50</em></span><p>${m.quiz.q}</p></div>
-        <div class="quiz-opts">${answers.map((a) => `<button class="qopt" data-a="quiz" data-ok="${a.ok}">${a.t}</button>`).join('')}</div>
-      </div>
-      <div class="learn-slot"></div>
-      <button class="btn teal wide" data-a="close">Back to the floor →</button>`;
-  }
-
-  function renderBad(c: Case, chosenId: string) {
-    const m = MED[c.med];
-    const x = MED[chosenId];
-    hud.sheet.innerHTML = `
-      <div class="sheet-grab"></div>
-      <div class="res-head bad"><span class="res-badge">😅 Not quite!</span><small>Your charge nurse stepped in</small></div>
-      <div class="cmp wrong">
-        ${buddyHTML(x, 's', 'sad')}
-        <div><small>You picked</small><b>${x.name} · ${x.nick}</b><p>${x.power}</p></div>
-      </div>
-      <div class="cmp right">
-        ${buddyHTML(m, 's', 'wow')}
-        <div><small>This patient needed</small><b>${m.name} · ${m.nick}</b><p>${m.power}</p></div>
-      </div>
-      ${learnBlock(m.id)}
-      <button class="btn violet wide" data-a="close">Got it, back to the floor →</button>`;
-  }
-
   function onQuiz(btn: HTMLElement) {
-    const box = btn.closest<HTMLElement>('.quiz')!;
-    if (box.classList.contains('done')) return;
-    box.classList.add('done');
-    const ok = btn.dataset.ok === '1';
-    btn.classList.add(ok ? 'right' : 'wrongpick');
-    box.querySelectorAll<HTMLElement>('.qopt').forEach((b) => { if (b.dataset.ok === '1') b.classList.add('right'); });
+    const ok = answerQuiz(btn);
+    if (ok === null) return;
     if (ok) {
       bonus++;
-      score += 50;
-      chaos = Math.max(0, chaos - 4);
+      score += RULES.safetyBonus;
+      chaos = Math.max(0, chaos - RULES.chaosOffOnSafetyCheck);
       sfx.star();
       buzz(15);
-      toast('⚡ Safety Check nailed! +50', 'good');
+      toast(`⚡ Safety Check nailed! +${RULES.safetyBonus}`, 'good');
     } else {
       sfx.wrong();
     }
     const slot = $(hud.sheet, '.learn-slot');
-    const id = box.dataset.med;
+    const id = btn.closest<HTMLElement>('.quiz')!.dataset.med;
     if (slot && id) slot.innerHTML = learnBlock(id);
   }
 
@@ -377,7 +322,7 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
   function useCoffee() {
     if (!running || paused || ended || coffee <= 0 || freeze > 0) return;
     coffee--;
-    freeze = 6;
+    freeze = RULES.coffeeFreezeSecs;
     sfx.coffee();
     buzz(30);
     scene.nurse.setMood('cheer', 1.2);
@@ -461,7 +406,7 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
 
     const active = slots.filter((s) => s.status === 'crisis').length;
     const progress = stabilized / TARGET;
-    const maxC = Math.min(4, 1 + Math.floor(elapsed / 18) + (dept.diff >= 4 ? 1 : 0));
+    const maxC = Math.min(RULES.maxCrises, 1 + Math.floor(elapsed / 18) + (dept.diff >= 4 ? 1 : 0));
     spawnT -= dt * k;
     if (active === 0 && openIdx === null) spawnT = Math.min(spawnT, 1.0);
     if (spawnT <= 0) {
@@ -480,7 +425,7 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
       }
     });
 
-    chaos += active * 0.32 * dt * k;
+    chaos += active * RULES.chaosPerCrisisPerSec * dt * k;
     renderHud();
     if (chaos >= 100) end(false);
   };

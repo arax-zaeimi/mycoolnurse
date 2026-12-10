@@ -31,6 +31,11 @@ export const DEPTS: Dept[] = [
 
 export const DEPT: Record<string, Dept> = Object.fromEntries(DEPTS.map((d) => [d.id, d]));
 
+/** Short labels for every unit the app mentions: the playable ones and the Drug Library's extra filters. */
+export const UNIT_LABEL: Record<string, string> = {
+  icu: 'ICU', ccu: 'CCU', hd: 'HD', er: 'ER', mh: 'MH', ms: 'Med-Surg', ob: 'L&D', onc: 'Onc',
+};
+
 export const COMING_SOON = [
   { name: 'Pediatrics', emoji: '🧸' },
   { name: 'Labor & Delivery', emoji: '👶' },

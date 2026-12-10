@@ -808,3 +808,4 @@ export const PATIENTS = [
   { name: 'Amara', age: 48, emoji: '👩🏾' }, { name: 'Hiro', age: 66, emoji: '👴🏻' },
   { name: 'Rosa', age: 81, emoji: '👵🏽' }, { name: 'Dev', age: 34, emoji: '🧔🏽' },
 ];
+export type Patient = (typeof PATIENTS)[number];

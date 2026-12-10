@@ -1,16 +1,21 @@
 import { go } from './router';
-import { el, $, actions, countUp, confetti, pick, shuffle } from './dom';
+import { el, $, actions, countUp, confetti, pick } from './dom';
+import { esc } from './html';
+import { quizHTML, answerQuiz } from './quiz';
 import { buddyHTML, ROUTE_LABEL } from './buddy';
 import { setScene } from '../engine/gfx';
 import { HomeScene } from '../engine/homeScene';
 import { MEDS, MED } from '../data/meds';
-import { DEPTS, DEPT, COMING_SOON } from '../data/departments';
+import { DEPTS, DEPT, COMING_SOON, UNIT_LABEL } from '../data/departments';
 import { save, persist, resetSave, levelInfo, isMet } from '../core/store';
 import { sfx, buzz } from '../core/fx';
 import { runShift, type ShiftResult } from '../game/shift';
 import { runSmash } from '../game/smash';
 import { library, drug } from './library';
 import { standards, nclex } from './learn';
+import { academy } from './academy';
+import { config, me, signIn, signOut } from '../net/api';
+import { syncState, onSync } from '../net/sync';
 
 let homeScene: HomeScene | null = null;
 const hs = () => (homeScene ??= new HomeScene());
@@ -26,7 +31,6 @@ const SAYINGS = [
   'Let\'s learn a buddy or two tonight! 💊',
 ];
 
-const DEPT_LABEL: Record<string, string> = { icu: 'ICU', ccu: 'CCU', hd: 'HD', er: 'ER', mh: 'MH' };
 
 const stars = (n: number, max = 3) => Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
 
@@ -34,7 +38,7 @@ function profileHTML() {
   const lv = levelInfo(save.xp);
   return `<div class="profile">
     <div class="p-ava"><span>${lv.level}</span></div>
-    <div class="p-txt"><b>Nurse ${save.name || 'Nova'}</b><small>${lv.title}</small>
+    <div class="p-txt"><b>Nurse ${esc(save.name || 'Nova')}</b><small>${lv.title}</small>
       <div class="xp"><i style="width:${Math.round(lv.pct * 100)}%"></i></div></div>
   </div>`;
 }
@@ -59,7 +63,7 @@ export function home() {
         ${profileHTML()}
         <button class="icon-btn" data-a="settings" aria-label="Settings">⚙️</button>
       </header>
-      <div class="stage-space pass"><div class="say">Hi${save.name ? ', ' + save.name : ''}! Ready for tonight? 💪</div></div>
+      <div class="stage-space pass"><div class="say">Hi${save.name ? ', ' + esc(save.name) : ''}! Ready for tonight? 💪</div></div>
       <div class="logo"><span class="l1">MyCool</span><span class="l2">Nurse<em>✚</em></span></div>
       <p class="tagline">Survive the shift. Master the meds.</p>
       <button class="motd" data-a="motd" style="--c1:${motd.c1}">
@@ -74,6 +78,7 @@ export function home() {
           <button class="btn sun" data-a="smash">⚡ Suffix Smash</button>
         </div>
         <nav class="learn-row">
+          <button class="learn-tile acd" data-a="academy"><span>🏥</span><b>Academy</b></button>
           <button class="learn-tile lib" data-a="library"><span>📚</span><b>Library</b></button>
           <button class="learn-tile std" data-a="standards"><span>🍁</span><b>Standards</b></button>
           <button class="learn-tile ncl" data-a="nclex"><span>🎓</span><b>NCLEX</b></button>
@@ -101,7 +106,8 @@ export function home() {
       squad: () => squad(),
       smash: () => smash(),
       settings: () => settings(view),
-      motd: () => medDetail(view, motd.id, true),
+      motd: () => medDetail(view, motd.id, { force: true, back: home }),
+      academy: () => academy(home),
       library: () => library(home),
       standards: () => standards(home),
       nclex: () => nclex(home),
@@ -238,7 +244,7 @@ export function results(r: ShiftResult) {
     actions(view, {
       again: () => shift(r.dept.id),
       home: () => home(),
-      med: (t) => medDetail(view, t.dataset.id!, true),
+      med: (t) => medDetail(view, t.dataset.id!, { force: true, back: home }),
     });
   });
 }
@@ -252,7 +258,7 @@ export function squad(filter = 'all') {
     <section class="screen squad">
       <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Med Squad</h2><span class="count-pill">${met}/${MEDS.length}</span></header>
       <p class="sub-lead">Meet buddies on shift to unlock their full profile.</p>
-      <div class="tabs">${['all', ...DEPTS.map((d) => d.id)].map((id) => `<button class="tab${id === filter ? ' on' : ''}" data-a="tab" data-id="${id}">${id === 'all' ? 'All' : DEPT_LABEL[id]}</button>`).join('')}</div>
+      <div class="tabs">${['all', ...DEPTS.map((d) => d.id)].map((id) => `<button class="tab${id === filter ? ' on' : ''}" data-a="tab" data-id="${id}">${id === 'all' ? 'All' : UNIT_LABEL[id]}</button>`).join('')}</div>
       <div class="squad-grid scroll"></div>
     </section>`);
     root.appendChild(view);
@@ -270,12 +276,14 @@ export function squad(filter = 'all') {
         </button>`;
       }).join('');
     };
-    render(filter);
+    let tab = filter;
+    render(tab);
     actions(view, {
       back: () => home(),
       tab: (t) => {
+        tab = t.dataset.id!;
         view.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
-        render(t.dataset.id!);
+        render(tab);
       },
       med: (t) => {
         const id = t.dataset.id!;
@@ -285,10 +293,10 @@ export function squad(filter = 'all') {
           void t.offsetWidth;
           t.classList.add('shake');
           buzz(20);
-          toastIn(view, `🔒 Meet this buddy on a ${m.depts.map((d) => DEPT_LABEL[d]).join(' / ')} shift`);
+          toastIn(view, `🔒 Meet this buddy on a ${m.depts.map((d) => UNIT_LABEL[d]).join(' / ')} shift`);
           return;
         }
-        medDetail(view, id);
+        medDetail(view, id, { back: () => squad(tab) });
       },
     });
   });
@@ -300,12 +308,14 @@ function toastIn(host: HTMLElement, msg: string) {
   setTimeout(() => t.remove(), 2200);
 }
 
-export function medDetail(host: HTMLElement, id: string, force = false) {
+/**
+ * A Med Buddy's card, over the current screen. `back` is where the drug page's Back button
+ * returns to; without it (when opened from a drug page) the label button just closes the card.
+ */
+export function medDetail(host: HTMLElement, id: string, opts: { force?: boolean; back?: () => void } = {}) {
   const m = MED[id];
-  const locked = !force && !isMet(id);
-  if (locked) return;
+  if (!opts.force && !isMet(id)) return;
   const mastery = save.meds[id]?.mastery ?? 0;
-  const answers = shuffle([{ t: m.quiz.a, ok: 1 }, { t: m.quiz.b, ok: 0 }]);
   const ov = el(`
   <div class="overlay open med-ov">
     <div class="med-card pop" style="--c1:${m.c1};--c2:${m.c2}">
@@ -314,16 +324,13 @@ export function medDetail(host: HTMLElement, id: string, force = false) {
       <small class="nick">${m.nick}</small>
       <h2>${m.name}</h2>
       <div class="brand">${m.brand} · ${m.cls}</div>
-      <div class="chips"><span>${ROUTE_LABEL[m.shape]}</span>${m.depts.map((d) => `<span>${DEPT[d].emoji} ${DEPT_LABEL[d]}</span>`).join('')}</div>
+      <div class="chips"><span>${ROUTE_LABEL[m.shape]}</span>${m.depts.map((d) => `<span>${DEPT[d].emoji} ${UNIT_LABEL[d]}</span>`).join('')}</div>
       <div class="speech">“${m.says}”</div>
       <div class="mc-sec"><h4>🦸 Superpower</h4><p>${m.power}</p></div>
       <div class="mc-sec"><h4>⚠️ Watch out</h4><ul>${m.watch.map((w) => `<li>${w}</li>`).join('')}</ul></div>
       ${m.sidekick ? `<div class="mc-sec"><h4>🤝 Sidekick</h4><p>${m.sidekick}</p></div>` : ''}
       <div class="mc-sec hook"><h4>🧠 Memory hook</h4><p>${m.hook}</p></div>
-      <div class="quiz mini">
-        <div class="quiz-q"><span class="quiz-tag">⚡ QUICK CHECK</span><p>${m.quiz.q}</p></div>
-        <div class="quiz-opts">${answers.map((a) => `<button class="qopt" data-a="quiz" data-ok="${a.ok}">${a.t}</button>`).join('')}</div>
-      </div>
+      ${quizHTML(m, '⚡ QUICK CHECK', 'mini')}
       <button class="btn violet wide label-btn" data-a="label">📖 Official label · Canadian products · interactions</button>
       <div class="mc-mastery"><span>Mastery</span><div class="mastery">${stars(mastery, 5)}</div></div>
     </div>
@@ -334,19 +341,10 @@ export function medDetail(host: HTMLElement, id: string, force = false) {
   ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
   actions(ov, {
     close,
-    label: () => {
-      // Come back to whichever screen opened the card.
-      const back = host.classList.contains('squad') ? () => squad() : host.classList.contains('results') ? () => home() : host.classList.contains('drugpage') ? null : () => home();
-      if (!back) { close(); return; }
-      drug(m.lib || m.id, back);
-    },
+    label: () => (opts.back ? drug(m.lib || m.id, opts.back) : close()),
     quiz: (t) => {
-      const box = t.closest<HTMLElement>('.quiz')!;
-      if (box.classList.contains('done')) return;
-      box.classList.add('done');
-      const ok = t.dataset.ok === '1';
-      t.classList.add(ok ? 'right' : 'wrongpick');
-      box.querySelectorAll<HTMLElement>('.qopt').forEach((b) => { if (b.dataset.ok === '1') b.classList.add('right'); });
+      const ok = answerQuiz(t);
+      if (ok === null) return;
       if (ok) { sfx.star(); buzz(15); } else sfx.wrong();
     },
   }, ['quiz']);
@@ -359,12 +357,13 @@ function settings(host: HTMLElement) {
     <div class="card pop">
       <button class="close" data-a="close" aria-label="Close">✕</button>
       <h2>Settings</h2>
-      <label class="field"><span>Your name</span><input maxlength="16" value="${save.name.replace(/"/g, '&quot;')}" /></label>
+      <label class="field"><span>Your name</span><input maxlength="16" value="${esc(save.name)}" /></label>
       <div class="toggles">
         <button class="toggle${save.sound ? ' on' : ''}" data-a="t" data-k="sound"><span>🔊 Sound</span><i></i></button>
         <button class="toggle${save.haptics ? ' on' : ''}" data-a="t" data-k="haptics"><span>📳 Vibration</span><i></i></button>
         <button class="toggle${save.unlockAll ? ' on' : ''}" data-a="t" data-k="unlockAll"><span>🔓 Unlock all buddies (demo)</span><i></i></button>
       </div>
+      <div class="acct" data-acct hidden></div>
       <button class="btn coral small" data-a="reset">Reset progress</button>
       <p class="disclaimer">MyCoolNurse is a learning game, not a clinical reference. Always follow your orders, drug references and facility protocols.</p>
       <button class="btn teal wide" data-a="close">Done</button>
@@ -373,7 +372,19 @@ function settings(host: HTMLElement) {
   host.appendChild(ov);
   const input = $<HTMLInputElement>(ov, 'input');
   let armed = false;
+  const acct = $(ov, '[data-acct]');
+  const SYNC = { guest: '', syncing: '⏳ Syncing…', synced: '✓ Progress saved to your account', error: '⚠️ Couldn\'t sync. Will retry.' };
+  const drawAcct = () => {
+    const u = me();
+    acct.innerHTML = u
+      ? `<div class="acct-row"><span class="acct-av">${esc((u.email[0] || '?').toUpperCase())}</span><span><b>${esc(u.email)}</b><small>${SYNC[syncState()]}</small></span></div>
+         <div class="row">${u.admin ? '<a class="btn violet small" href="admin.html">🛠️ Admin</a>' : ''}<button class="btn small acct-out" data-a="out">Sign out</button></div>`
+      : `<p class="acct-lead">Sign in to keep your progress on every device and get more Ask Nova questions.</p><button class="btn violet wide small" data-a="in">Sign in or create account</button>`;
+  };
+  let stopWatching = () => {};
+  config().then((c) => { if (c) { acct.hidden = false; drawAcct(); stopWatching = onSync(drawAcct); } });
   const close = () => {
+    stopWatching();
     save.name = input.value.trim().slice(0, 16) || save.name || 'Nova';
     persist();
     home();
@@ -386,6 +397,8 @@ function settings(host: HTMLElement) {
       t.classList.toggle('on', save[k]);
       persist();
     },
+    in: () => { signIn(); },
+    out: () => { signOut(); },
     reset: (t) => {
       if (!armed) { armed = true; t.textContent = 'Tap again to erase everything'; return; }
       resetSave();
