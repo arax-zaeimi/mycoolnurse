@@ -27,7 +27,11 @@ let state: SyncState = 'guest';
 const watchers: ((s: SyncState) => void)[] = [];
 const set = (s: SyncState) => { state = s; watchers.forEach((f) => f(s)); };
 export const syncState = () => state;
-export const onSync = (f: (s: SyncState) => void) => { watchers.push(f); };
+/** Calls f whenever the sync state changes. Returns a function that stops it. */
+export function onSync(f: (s: SyncState) => void): () => void {
+  watchers.push(f);
+  return () => { const i = watchers.indexOf(f); if (i >= 0) watchers.splice(i, 1); };
+}
 
 let timer = 0;
 async function push() {

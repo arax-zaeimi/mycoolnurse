@@ -35,8 +35,8 @@ jobs:
             package-lock.json
             server/package-lock.json
 
-      - name: Build the game
-        run: npm ci && npm run build
+      - name: Test and build the game
+        run: npm ci && npm test && npm run build
 
       - name: Check, test and bundle the API
         working-directory: server

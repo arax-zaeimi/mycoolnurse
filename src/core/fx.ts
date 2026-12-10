@@ -58,3 +58,8 @@ export function buzz(p: number | number[]) {
   if (!save.haptics) return;
   try { navigator.vibrate?.(p); } catch { /* iOS Safari: no vibration API */ }
 }
+
+/** The sound and buzz for answering a question right or wrong. */
+export function feedback(ok: boolean) {
+  if (ok) { sfx.correct(); buzz(12); } else { sfx.wrong(); buzz([30, 40, 30]); }
+}

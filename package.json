@@ -6,15 +6,19 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host"
+    "build": "npm run check && vite build",
+    "preview": "vite preview --host",
+    "test": "tsx --test test/*.test.ts",
+    "check": "tsc --noEmit && tsc --noEmit -p test"
   },
   "dependencies": {
     "@fontsource/fredoka": "^5.3.1",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "@types/three": "^0.187.0",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
   }

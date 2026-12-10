@@ -19,13 +19,17 @@ export function isOfficialUrl(raw: string): boolean {
 export interface Doc { title: string; url: string; text: string }
 
 const MAX_PAGE = 24000;
+
+// Pages and labels change rarely, so each server keeps recent ones for a few hours.
+const CACHE_MS = 6 * 3600_000;
+const CACHE_MAX = 300;
 const cache = new Map<string, { at: number; doc: Doc | null }>();
-const TTL = 6 * 3600 * 1000;
 
 async function cached(key: string, load: () => Promise<Doc | null>): Promise<Doc | null> {
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL) return hit.doc;
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.doc;
   const doc = await load().catch(() => null);
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!); // drop the oldest
   cache.set(key, { at: Date.now(), doc });
   return doc;
 }
@@ -69,7 +73,8 @@ export function fetchPage(url: string): Promise<Doc | null> {
   if (!isOfficialUrl(url)) return Promise.resolve(null);
   return cached('page:' + url, async () => {
     const r = await get(url);
-    if (!r.ok) return null;
+    // Redirects are followed, so check where we ended up is still an official site.
+    if (!r.ok || (r.url && !isOfficialUrl(r.url))) return null;
     const html = await r.text();
     const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || url).replace(/\s+/g, ' ').trim();
     const text = htmlToText(html).slice(0, MAX_PAGE);

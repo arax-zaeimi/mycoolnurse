@@ -11,7 +11,7 @@ export interface SceneCtl {
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
 
-export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -19,7 +19,7 @@ renderer.setClearColor(0x000000, 0);
 
 // 4-step cel shading ramp: the "logo character" look.
 const ramp = new Uint8Array([70, 150, 215, 255]);
-export const gradientMap = new THREE.DataTexture(ramp, ramp.length, 1, THREE.RedFormat);
+const gradientMap = new THREE.DataTexture(ramp, ramp.length, 1, THREE.RedFormat);
 gradientMap.minFilter = THREE.NearestFilter;
 gradientMap.magFilter = THREE.NearestFilter;
 gradientMap.generateMipmaps = false;
@@ -53,7 +53,7 @@ function outlineMat(thick: number) {
 }
 
 /** Inverted-hull outline: bold ink line around a mesh. */
-export function addOutline<T extends THREE.Mesh>(mesh: T, thick = 0.03): T {
+function addOutline<T extends THREE.Mesh>(mesh: T, thick = 0.03): T {
   const o = new THREE.Mesh(mesh.geometry, outlineMat(thick));
   o.castShadow = false;
   o.raycast = () => {};
@@ -137,8 +137,6 @@ export function setScene(ctl: SceneCtl | null) {
   canvas.style.opacity = ctl ? '1' : '0';
   if (ctl) resize();
 }
-
-export function getScene() { return current; }
 
 function resize() {
   const stage = canvas.parentElement!;

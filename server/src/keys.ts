@@ -2,13 +2,14 @@
 // read with the Lambda's own IAM role; they are never sent to the app or the dashboard.
 // Locally they come from environment variables.
 import { SSMClient, GetParametersCommand } from '@aws-sdk/client-ssm';
-import type { Keys } from './llm.js';
+import type { Keys } from './ai/types.js';
 
 let cache: { at: number; keys: Keys } | null = null;
 const PLACEHOLDER = 'unset';
+const CACHE_MS = 5 * 60_000;
 
 export async function getKeys(): Promise<Keys> {
-  if (cache && Date.now() - cache.at < 5 * 60 * 1000) return cache.keys;
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.keys;
   let keys: Keys;
   const prefix = process.env.KEY_PARAM_PREFIX;
   if (prefix) {

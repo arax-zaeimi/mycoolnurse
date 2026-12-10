@@ -1,27 +1,35 @@
-// Local development server: the same API, with memory storage and fake accounts.
-//   ANTHROPIC_API_KEY=... OPENAI_API_KEY=... npm start
+// Local development server: the same API, with memory storage and pretend accounts.
+//   ANTHROPIC_API_KEY=... OPENAI_API_KEY=... npm start    (real AI)
+//   MOCK_LLM=1 npm start                                    (canned answers, no keys)
 // Sign in as a test user with the header "Authorization: Dev <name>" or "Dev <name>:admin".
 import http from 'node:http';
 import { route } from './app.js';
 import { MemoryStore } from './store.js';
 import { FakeUsers } from './users.js';
+import { answer } from './ai/engine.js';
+import { mockAnswer } from './ai/mock.js';
 
 process.env.DEV_AUTH = '1';
-const deps = { store: new MemoryStore(), users: new FakeUsers() };
+const deps = { store: new MemoryStore(), users: new FakeUsers(), answer: process.env.MOCK_LLM === '1' ? mockAnswer : answer };
 const port = Number(process.env.PORT || 8787);
+const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 http.createServer(async (req, res) => {
   const origin = req.headers.origin || '';
-  const cors: Record<string, string> = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
-    ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', Vary: 'Origin' } : {};
-  if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
+  const cors: Record<string, string> = LOCAL_ORIGIN.test(origin)
+    ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS', Vary: 'Origin' }
+    : {};
   let body = '';
-  for await (const c of req) body += c;
+  for await (const chunk of req) body += chunk;
   const url = new URL(req.url || '/', 'http://local');
   const out = await route({
-    method: req.method || 'GET', path: url.pathname.replace(/\/+$/, '') || '/',
-    query: Object.fromEntries(url.searchParams), headers: req.headers as Record<string, string>, body: body || null, ip: req.socket.remoteAddress || 'local',
+    method: req.method || 'GET',
+    path: url.pathname.replace(/\/+$/, '') || '/',
+    query: Object.fromEntries(url.searchParams),
+    headers: req.headers as Record<string, string>,
+    body: body || null,
+    ip: req.socket.remoteAddress || 'local',
   }, deps);
-  res.writeHead(out.status, { 'Content-Type': 'application/json', ...cors, ...out.headers });
-  res.end(JSON.stringify(out.body));
+  res.writeHead(out.status, { ...(out.status === 204 ? {} : { 'Content-Type': 'application/json' }), ...cors, ...out.headers });
+  res.end(out.status === 204 ? undefined : JSON.stringify(out.body));
 }).listen(port, () => console.log(`MyCoolNurse API on http://localhost:${port}`));

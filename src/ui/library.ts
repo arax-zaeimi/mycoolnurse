@@ -1,21 +1,24 @@
 import { go } from './router';
 import { el, $, actions } from './dom';
+import { esc } from './html';
+import { UNIT_LABEL } from '../data/departments';
 import { setScene } from '../engine/gfx';
 import { sfx, buzz } from '../core/fx';
 import { MEDS } from '../data/meds';
 import { medDetail } from './screens';
 import { askNova } from './tutor';
 import {
-  loadIndex, loadDrug, loadCatalog, searchIndex, searchCatalog, liveLookup, checkPair, norm, LEVEL_INFO,
-  type DrugData, type IndexDrug, type CatDrug, type Catalog, type LibIndex, type LiveStep, type Side, type Level,
-} from '../library/api';
+  loadIndex, loadDrug, loadCatalog,
+  type DrugData, type IndexDrug, type CatDrug, type Catalog, type LibIndex,
+} from '../library/data';
+import { searchIndex, searchCatalog, norm } from '../library/search';
+import { liveLookup, type LiveStep } from '../library/live';
+import { checkPair, LEVEL_INFO, LEVEL_ORDER, type Side } from '../library/interactions';
 
 type Back = () => void;
 
-export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
 const UNIT_ORDER = ['icu', 'ccu', 'hd', 'er', 'mh', 'ms', 'ob', 'onc'];
-const UNIT_SHORT: Record<string, string> = { icu: 'ICU', ccu: 'CCU', hd: 'HD', er: 'ER', mh: 'MH', ms: 'Med-Surg', ob: 'L&D', onc: 'Onc' };
 
 /** A stable pair of colours per drug, so every drug has its own "pill". */
 function hue(id: string) {
@@ -56,7 +59,7 @@ export function library(back: Back, opts: { q?: string; f?: string } = {}) {
 
     const filtersHTML = (meta: LibIndex['meta']) => [
       ['all', 'All'], ['ca', '🍁 All Canada'], ['ha', '⚠️ High-alert'], ['boxed', '⬛ Boxed warning'],
-      ...UNIT_ORDER.filter((u) => meta.units[u]).map((u) => [u, UNIT_SHORT[u]]),
+      ...UNIT_ORDER.filter((u) => meta.units[u]).map((u) => [u, UNIT_LABEL[u]]),
     ].map(([k, l]) => `<button class="chip${k === filter ? ' on' : ''}" data-a="filter" data-k="${k}">${l}</button>`).join('');
 
     const card = (d: IndexDrug, i: number) => {
@@ -69,7 +72,7 @@ export function library(back: Back, opts: { q?: string; f?: string } = {}) {
       </button>`;
     };
 
-    const titleBrand = (b: string) => b.toLowerCase().replace(/(^|[\s\-/])([a-z])/g, (m, a, c) => a + c.toUpperCase());
+    const titleBrand = (b: string) => b.toLowerCase().replace(/(^|[\s\-/])([a-z])/g, (_m, a, c) => a + c.toUpperCase());
     const catCard = (d: CatDrug, i: number) => {
       const key = norm(d.n);
       const brand = d.b.find((b) => !norm(b).startsWith(key.split(' ')[0])) || '';
@@ -202,11 +205,7 @@ function excerptOf(text: string, n = 420) {
 }
 
 function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
-  const sec = (k: string) => d.us?.sections.find((s) => s.k === k);
-  const ind = sec('indications_and_usage');
-  const boxed = sec('boxed_warning');
-  const contra = sec('contraindications');
-  const forms = sec('dosage_forms_and_strengths');
+  const boxed = section(d, 'boxed_warning');
   const buddy = d.live ? null : buddyFor(d.id);
   const classes = [...new Set([...d.classes.epc, ...d.classes.atc])].slice(0, 4);
   const ixCount = d.interactions.length;
@@ -223,7 +222,7 @@ function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
         ${d.highAlert ? `<em class="b-ha">⚠️ ISMP high-alert</em>` : ''}
         ${boxed ? '<em class="b-bx">⬛ Boxed warning</em>' : ''}
         ${d.canada ? `<em class="b-ca">🍁 ${d.canada.products} Canadian ${d.live ? 'listing' : 'product'}${d.canada.products === 1 ? '' : 's'}</em>` : '<em class="b-no">Not marketed in Canada (DPD)</em>'}
-        ${d.units.map((u) => `<em class="b-u">${UNIT_SHORT[u] || u}</em>`).join('')}
+        ${d.units.map((u) => `<em class="b-u">${UNIT_LABEL[u] || u}</em>`).join('')}
       </div>
       ${d.suggestion ? `<p class="dp-sugg">Did you mean <button data-a="sugg" data-q="${esc(d.suggestion)}">${esc(d.suggestion)}</button>?</p>` : ''}
       ${d.us || d.canada ? `<button class="nova-link" data-a="nova"><span class="nova-orb sm"><i></i><i></i><i></i></span><span>Ask <b>Nova</b> about ${esc(d.name)}</span><i>›</i></button>` : ''}
@@ -231,36 +230,11 @@ function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
     </div>
     <nav class="seg" role="tablist">${tabs.map(([k, l], i) => `<button class="seg-b${i ? '' : ' on'}" data-a="tab" data-k="${k}" role="tab">${l}</button>`).join('')}<i class="seg-ink"></i></nav>
     <div class="dp-panes">
-      <div class="pane on" data-p="ov">
-        ${d.note ? `<div class="callout info"><b>Note</b><p>${esc(d.note)}</p></div>` : ''}
-        ${boxed ? `<div class="callout boxed"><b>⬛ Boxed warning</b><p>${esc(excerptOf(boxed.text, 600))}</p></div>` : ''}
-        ${d.highAlert ? `<div class="callout ha"><b>⚠️ High-alert: ${esc(d.highAlert.category)}</b><p>${esc(d.highAlert.why)}</p><small>ISMP Canada, Canadian High-Alert Medication List (2024)</small></div>` : ''}
-        ${ind ? `<div class="block"><h4>🎯 What it's for</h4><p>${esc(excerptOf(ind.text, 700))}</p></div>` : ''}
-        ${d.medline ? `<div class="block"><h4>💬 In plain language</h4><p>${esc(excerptOf(d.medline.summary, 500))}</p><a href="${esc(d.medline.url)}" target="_blank" rel="noopener">MedlinePlus: ${esc(d.medline.title)} ↗</a></div>` : ''}
-        ${contra ? `<div class="block"><h4>⛔ Contraindications</h4><p>${esc(excerptOf(contra.text, 500))}</p></div>` : ''}
-        ${forms ? `<div class="block"><h4>💊 Forms & strengths (US label)</h4><p>${esc(excerptOf(forms.text, 360))}</p></div>` : ''}
-        <div class="facts">
-          ${d.us?.brands.length ? `<div><small>US brands</small><b>${esc(d.us.brands.slice(0, 4).join(', '))}</b></div>` : ''}
-          ${d.canada?.brands.length ? `<div><small>Canadian products</small><b>${esc(d.canada.brands.slice(0, 4).join(', '))}</b></div>` : ''}
-          ${d.canada?.schedules.length ? `<div><small>Canadian schedule</small><b>${esc(d.canada.schedules.join(', '))}</b></div>` : ''}
-          ${d.us?.route.length ? `<div><small>Label routes</small><b>${esc(d.us.route.map((r) => r.toLowerCase()).join(', '))}</b></div>` : ''}
-        </div>
-        ${!d.us && !d.canada && !d.medline ? '<div class="empty"><b>No official data found</b></div>' : ''}
-      </div>
-      <div class="pane" data-p="label">
-        ${d.us ? `<p class="pane-lead">The official US prescribing information${d.us.manufacturer ? ` (${esc(d.us.manufacturer)})` : ''}. Canadian product monographs can differ: see the Canada tab.</p>
-        <label class="search small"><span class="s-ic">🔎</span><input type="search" data-find placeholder="Find in label (e.g. renal, pregnancy)" autocomplete="off" /></label>
-        <div class="acc">${d.us.sections.map((s, i) => `<details class="acc-i" ${i < 1 ? 'open' : ''}><summary>${esc(s.label)}<i></i></summary><div class="acc-b"><div>${para(s.text)}</div></div></details>`).join('')}</div>
-        ${d.us.setId ? `<a class="ext" href="https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=${esc(d.us.setId)}" target="_blank" rel="noopener">Read the full label on DailyMed ↗</a>` : ''}`
-        : '<div class="empty"><b>No FDA label</b><small>This medication has no US label in openFDA. Use the Canadian product monograph (Canada tab).</small></div>'}
-      </div>
+      <div class="pane on" data-p="ov">${overviewPane(d)}</div>
+      <div class="pane" data-p="label">${labelPane(d)}</div>
       <div class="pane" data-p="ca">${canadaPane(d)}</div>
       <div class="pane" data-p="ix">${ixPane(d)}</div>
-      <div class="pane" data-p="src">
-        <ul class="src-list">${d.sources.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener"><b>${esc(s.name)} ↗</b>${s.note ? `<small>${esc(s.note)}</small>` : ''}</a></li>`).join('')}
-          ${d.highAlert ? '<li><a href="https://ismpcanada.ca/wp-content/uploads/ISMP-Canada-High-Alert-Med-List-2024-11x17-1.pdf" target="_blank" rel="noopener"><b>ISMP Canada High-Alert Medication List (2024) ↗</b></a></li>' : ''}</ul>
-        <p class="disclaimer">Text comes from official sources and is shown as published, shortened where marked “…”. It is for learning, not a clinical reference: follow your orders, your Canadian product monograph, your pharmacist and your facility's policies.</p>
-      </div>
+      <div class="pane" data-p="src">${sourcesPane(d)}</div>
     </div>`;
 
   // Tab ink that slides under the active tab.
@@ -307,11 +281,53 @@ function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
       place(b);
       b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
     },
-    buddy: (b) => medDetail(view, b.dataset.id!, true),
+    buddy: (b) => medDetail(view, b.dataset.id!, { force: true }),
     ixdrug: (b) => drug(b.dataset.id!, () => drug(d.id, back)),
     check: () => checker(() => drug(d.id, back), { a: { name: d.name, id: d.live ? undefined : d.id } }),
     sugg: (b) => live(b.dataset.q!, back),
   });
+}
+
+const section = (d: DrugData, k: string) => d.us?.sections.find((s) => s.k === k);
+
+/** Overview tab: warnings first, then what it's for, plain language, and quick facts. */
+function overviewPane(d: DrugData) {
+  const ind = section(d, 'indications_and_usage');
+  const boxed = section(d, 'boxed_warning');
+  const contra = section(d, 'contraindications');
+  const forms = section(d, 'dosage_forms_and_strengths');
+  return `
+      ${d.note ? `<div class="callout info"><b>Note</b><p>${esc(d.note)}</p></div>` : ''}
+      ${boxed ? `<div class="callout boxed"><b>⬛ Boxed warning</b><p>${esc(excerptOf(boxed.text, 600))}</p></div>` : ''}
+      ${d.highAlert ? `<div class="callout ha"><b>⚠️ High-alert: ${esc(d.highAlert.category)}</b><p>${esc(d.highAlert.why)}</p><small>ISMP Canada, Canadian High-Alert Medication List (2024)</small></div>` : ''}
+      ${ind ? `<div class="block"><h4>🎯 What it's for</h4><p>${esc(excerptOf(ind.text, 700))}</p></div>` : ''}
+      ${d.medline ? `<div class="block"><h4>💬 In plain language</h4><p>${esc(excerptOf(d.medline.summary, 500))}</p><a href="${esc(d.medline.url)}" target="_blank" rel="noopener">MedlinePlus: ${esc(d.medline.title)} ↗</a></div>` : ''}
+      ${contra ? `<div class="block"><h4>⛔ Contraindications</h4><p>${esc(excerptOf(contra.text, 500))}</p></div>` : ''}
+      ${forms ? `<div class="block"><h4>💊 Forms & strengths (US label)</h4><p>${esc(excerptOf(forms.text, 360))}</p></div>` : ''}
+      <div class="facts">
+        ${d.us?.brands.length ? `<div><small>US brands</small><b>${esc(d.us.brands.slice(0, 4).join(', '))}</b></div>` : ''}
+        ${d.canada?.brands.length ? `<div><small>Canadian products</small><b>${esc(d.canada.brands.slice(0, 4).join(', '))}</b></div>` : ''}
+        ${d.canada?.schedules.length ? `<div><small>Canadian schedule</small><b>${esc(d.canada.schedules.join(', '))}</b></div>` : ''}
+        ${d.us?.route.length ? `<div><small>Label routes</small><b>${esc(d.us.route.map((r) => r.toLowerCase()).join(', '))}</b></div>` : ''}
+      </div>
+      ${!d.us && !d.canada && !d.medline ? '<div class="empty"><b>No official data found</b></div>' : ''}`;
+}
+
+/** Label tab: the full US prescribing information, searchable. */
+function labelPane(d: DrugData) {
+  return `
+      ${d.us ? `<p class="pane-lead">The official US prescribing information${d.us.manufacturer ? ` (${esc(d.us.manufacturer)})` : ''}. Canadian product monographs can differ: see the Canada tab.</p>
+      <label class="search small"><span class="s-ic">🔎</span><input type="search" data-find placeholder="Find in label (e.g. renal, pregnancy)" autocomplete="off" /></label>
+      <div class="acc">${d.us.sections.map((s, i) => `<details class="acc-i" ${i < 1 ? 'open' : ''}><summary>${esc(s.label)}<i></i></summary><div class="acc-b"><div>${para(s.text)}</div></div></details>`).join('')}</div>
+      ${d.us.setId ? `<a class="ext" href="https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=${esc(d.us.setId)}" target="_blank" rel="noopener">Read the full label on DailyMed ↗</a>` : ''}`
+      : '<div class="empty"><b>No FDA label</b><small>This medication has no US label in openFDA. Use the Canadian product monograph (Canada tab).</small></div>'}`;
+}
+
+function sourcesPane(d: DrugData) {
+  return `
+      <ul class="src-list">${d.sources.map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener"><b>${esc(s.name)} ↗</b>${s.note ? `<small>${esc(s.note)}</small>` : ''}</a></li>`).join('')}
+        ${d.highAlert ? '<li><a href="https://ismpcanada.ca/wp-content/uploads/ISMP-Canada-High-Alert-Med-List-2024-11x17-1.pdf" target="_blank" rel="noopener"><b>ISMP Canada High-Alert Medication List (2024) ↗</b></a></li>' : ''}</ul>
+      <p class="disclaimer">Text comes from official sources and is shown as published, shortened where marked “…”. It is for learning, not a clinical reference: follow your orders, your Canadian product monograph, your pharmacist and your facility's policies.</p>`;
 }
 
 function canadaPane(d: DrugData) {
@@ -332,9 +348,8 @@ function canadaPane(d: DrugData) {
 }
 
 function ixPane(d: DrugData) {
-  const order: Level[] = ['contraindicated', 'avoid', 'serious', 'monitor', 'mention'];
-  const rows = [...d.interactions].sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
-  const legend = `<div class="ix-legend">${order.map((l) => `<span style="--c:${LEVEL_INFO[l].color}">${LEVEL_INFO[l].icon} ${LEVEL_INFO[l].label}</span>`).join('')}</div>`;
+  const rows = [...d.interactions].sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
+  const legend = `<div class="ix-legend">${LEVEL_ORDER.map((l) => `<span style="--c:${LEVEL_INFO[l].color}">${LEVEL_INFO[l].icon} ${LEVEL_INFO[l].label}</span>`).join('')}</div>`;
   const checkBtn = `<button class="btn teal wide check-btn" data-a="check">⚔️ Check against another drug</button>`;
   if (!rows.length) {
     const ixs = d.us?.sections.find((s) => s.k === 'drug_interactions');
@@ -465,7 +480,9 @@ export function checker(back: Back, pre: { a?: Side; b?: Side } = {}) {
         try {
           const [r] = await Promise.all([checkPair(a, b), new Promise((ok) => setTimeout(ok, 1100))]);
           showResult(out, a, b, r);
-          if (r.findings.length) { buzz([20, 40, 20]); r.findings[0].level === 'mention' || r.findings[0].level === 'monitor' ? sfx.pop() : sfx.wrong(); } else sfx.star();
+          const top = r.findings[0]?.level;
+          if (!top) sfx.star();
+          else { buzz([20, 40, 20]); if (top === 'mention' || top === 'monitor') sfx.pop(); else sfx.wrong(); }
         } catch {
           out.innerHTML = `<div class="empty"><b>Couldn't reach the official label service</b><small>Check your connection and try again.</small></div>`;
         }

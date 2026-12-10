@@ -1,26 +1,36 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { route, type Req } from '../src/app.js';
+import { route } from '../src/app.js';
+import type { Req, Deps } from '../src/http.js';
 import { MemoryStore } from '../src/store.js';
 import { FakeUsers } from '../src/users.js';
 import { clearSettingsCache } from '../src/settings.js';
+import { answer } from '../src/ai/engine.js';
+import { mockAnswer } from '../src/ai/mock.js';
+import { AiError } from '../src/ai/types.js';
 
 process.env.DEV_AUTH = '1';
 delete process.env.ANTHROPIC_API_KEY; delete process.env.OPENAI_API_KEY;
 
-// Official pages are fetched over the network; give the tests a fixed page instead.
-globalThis.fetch = (async (url: string) => new Response(
-  String(url).includes('nhlbi') ? '<html><title>Vent risks</title><main><p>' + 'Pneumonia is a serious risk of being on a ventilator. '.repeat(10) + '</p></main></html>' : 'nope',
-  { status: String(url).includes('nhlbi') ? 200 : 404 })) as typeof fetch;
+// Official pages are fetched over the network; give the tests fixed pages instead.
+// A URL with "moved" redirects to a site that is not on the official list.
+const PAGE = '<html><title>Vent risks</title><main><p>' + 'Pneumonia is a serious risk of being on a ventilator. '.repeat(10) + '</p></main></html>';
+globalThis.fetch = (async (url: string) => {
+  const r = new Response(String(url).includes('nhlbi') ? PAGE : 'nope', { status: String(url).includes('nhlbi') ? 200 : 404 });
+  if (String(url).includes('moved')) Object.defineProperty(r, 'url', { value: 'https://evil.example/page' });
+  return r;
+}) as typeof fetch;
 
-let deps: { store: MemoryStore; users: FakeUsers };
-beforeEach(() => { deps = { store: new MemoryStore(), users: new FakeUsers() }; clearSettingsCache(); });
+const VENT = 'https://www.nhlbi.nih.gov/health/ventilator/risks';
+let deps: Deps;
+// Real engine by default: with no keys set it fails with "no key", which the app shows as "off".
+beforeEach(() => { deps = { store: new MemoryStore(), users: new FakeUsers(), answer }; clearSettingsCache(); });
 const call = (method: string, path: string, body?: unknown, auth?: string, ip = '1.1.1.1') => route({
   method, path, query: Object.fromEntries(new URL('http://x' + path).searchParams), headers: auth ? { authorization: auth } : {},
   body: body === undefined ? null : JSON.stringify(body), ip,
 } as Req, deps).then((r) => r);
 
-const lesson = (id: string, src = 'https://www.nhlbi.nih.gov/health/ventilator/risks') => ({
+const lesson = (id: string, src = VENT) => ({
   id, title: 'Chest tubes', icon: '🫁', blurb: 'Drains and air leaks',
   steps: [{ k: 'card', icon: '🫁', title: 'What it is', body: 'A tube in the chest.', src },
     { k: 'mcq', q: 'Which?', opts: ['A', 'B'], a: 0, why: 'Because.', src }],
@@ -76,7 +86,7 @@ test('content must cite official sites, and only published content is public', a
 test('ask: checks input, refuses unofficial pages, rate limits, and reports a missing key as off', async () => {
   assert.equal((await call('POST', '/ask', { q: 'x' })).status, 400);
   assert.equal(((await call('POST', '/ask', { q: 'what is it', urls: ['https://evil.example/'] })).body as { error: string }).error, 'no_sources');
-  const r = await call('POST', '/ask', { q: 'what are the risks', urls: ['https://www.nhlbi.nih.gov/health/ventilator/risks'], device: 'd1' });
+  const r = await call('POST', '/ask', { q: 'what are the risks', urls: [VENT], device: 'd1' });
   assert.equal((r.body as { error: string }).error, 'off');
   let last = 0;
   for (let i = 0; i < 8; i++) last = (await call('POST', '/ask', { q: 'again please', urls: ['https://evil.example/'], device: 'd2' }, undefined, '2.2.2.2')).status;
@@ -90,4 +100,35 @@ test('admins cannot lock themselves out', async () => {
   assert.equal(ok.status, 200);
   const list = (await call('GET', '/admin/users', undefined, 'Dev boss:admin')).body as { users: { username: string; enabled: boolean }[] };
   assert.equal(list.users.find((u) => u.username === 'dev-nurse')!.enabled, false);
+});
+
+test('ask returns the cited answer, without engine details, and counts usage', async () => {
+  deps.answer = mockAnswer;
+  const r = await call('POST', '/ask', { q: 'what are the risks', urls: [VENT], device: 'd1' });
+  assert.equal(r.status, 200);
+  const body = r.body as { parts: { cites: number[] }[]; sources: { url: string; quotes: string[] }[]; model?: string; usage?: unknown };
+  assert.equal(body.sources[0].url, VENT);
+  assert.ok(body.sources[0].quotes[0].includes('Pneumonia'));
+  assert.equal(body.model, undefined);
+  assert.equal(body.usage, undefined);
+  const u = (await call('GET', '/admin/usage', undefined, 'Dev boss:admin')).body as { rows: { questions: number }[] };
+  assert.equal(u.rows[0].questions, 1);
+});
+
+test('a rejected AI key is reported as its own error, not a generic failure', async () => {
+  deps.answer = async () => { throw new AiError('key_rejected', 'anthropic rejected the API key'); };
+  const r = await call('POST', '/ask', { q: 'what are the risks', urls: [VENT], device: 'd1' });
+  assert.equal((r.body as { error: string }).error, 'ai_unavailable');
+});
+
+test('official pages that redirect to another site are not read', async () => {
+  const r = await call('POST', '/ask', { q: 'what are the risks', urls: ['https://www.nhlbi.nih.gov/moved'], device: 'd1' });
+  assert.equal((r.body as { error: string }).error, 'no_sources');
+});
+
+test('routes: unknown paths are 404, and content ids must match their kind', async () => {
+  assert.equal((await call('GET', '/admin/nope', undefined, 'Dev boss:admin')).status, 404);
+  assert.equal((await call('POST', '/health')).status, 404);
+  const wrongKind = await call('PUT', '/admin/content/track:chest', { kind: 'lesson', trackId: 'icu', data: lesson('chest') }, 'Dev boss:admin');
+  assert.equal(wrongKind.status, 400);
 });

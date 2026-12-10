@@ -64,3 +64,25 @@ export function levelInfo(xp: number) {
   }
   return { level, into: rest, need, pct: rest / need, title: TITLES[Math.min(level - 1, TITLES.length - 1)] };
 }
+
+// ── Best scores ──
+// One map in the save holds every best score. The key formats predate this helper and are
+// kept as they are, so existing saves (on phones and on the server) still match.
+export type BestKind = 'unitShift' | 'lesson' | 'firstShift' | 'classMatch';
+const BEST_KEY: Record<BestKind, (id: string) => string> = {
+  unitShift: (id) => id, // stars for a 3D unit shift (icu, ccu…)
+  lesson: (id) => 'acad:' + id, // stars for an Academy lesson
+  firstShift: (id) => 'shift:' + id, // stars for a track's first-shift challenge
+  classMatch: (id) => 'drip:' + id, // points in a track's class-match game
+};
+
+/** The best score so far, or undefined if never played. */
+export const bestOf = (kind: BestKind, id: string): number | undefined => save.best[BEST_KEY[kind](id)];
+
+/** Records a score if it beats the best, and says whether it did. Call persist() after. */
+export function recordBest(kind: BestKind, id: string, score: number): boolean {
+  const key = BEST_KEY[kind](id);
+  const beat = save.best[key] === undefined || score > save.best[key];
+  if (beat) save.best[key] = score;
+  return beat;
+}

@@ -1,6 +1,6 @@
 // Settings the admin controls from the dashboard. Stored in the database, cached briefly.
 import type { Store } from './store.js';
-import type { Effort, Provider } from './llm.js';
+import type { Effort, Provider, EngineChoice } from './ai/types.js';
 
 export interface Price { input: number; output: number } // US$ per million tokens
 export interface Settings {
@@ -36,10 +36,11 @@ export const DEFAULT_SETTINGS: Settings = {
   },
 };
 
+const CACHE_MS = 30_000;
 let cache: { at: number; s: Settings } | null = null;
 
 export async function getSettings(store: Store): Promise<Settings> {
-  if (cache && Date.now() - cache.at < 30000) return cache.s;
+  if (cache && Date.now() - cache.at < CACHE_MS) return cache.s;
   const s = { ...DEFAULT_SETTINGS, ...((await store.getSettings()) || {}) };
   cache = { at: Date.now(), s };
   return s;
@@ -48,8 +49,10 @@ export async function getSettings(store: Store): Promise<Settings> {
 export function clearSettingsCache() { cache = null; }
 
 /** Checks an admin's settings update and returns the cleaned settings, or an error message. */
-export function validateSettings(cur: Settings, patch: Partial<Settings>): Settings | string {
-  const s: Settings = { ...cur, ...patch, prices: { ...cur.prices, ...(patch.prices || {}) } };
+export function validateSettings(cur: Settings, patch: Partial<Settings> | Record<string, unknown>): Settings | string {
+  const p = patch as Partial<Settings>;
+  const s: Settings = { ...cur, ...p, prices: { ...cur.prices, ...(p.prices || {}) } };
+  if (typeof s.tutorEnabled !== 'boolean') return 'tutorEnabled must be true or false';
   if (s.provider !== 'anthropic' && s.provider !== 'openai') return 'provider must be anthropic or openai';
   if (typeof s.model !== 'string' || !/^[\w.\-:/]{2,80}$/.test(s.model)) return 'model id looks wrong';
   if (!['default', 'low', 'medium', 'high'].includes(s.effort)) return 'effort must be default, low, medium or high';
@@ -61,4 +64,13 @@ export function validateSettings(cur: Settings, patch: Partial<Settings>): Setti
     if (!(p.input >= 0 && p.output >= 0)) return `price for ${m} must be two non-negative numbers`;
   }
   return s;
+}
+
+/** The engine Nova uses, from the settings. */
+export const engineOf = (s: Settings): EngineChoice => ({ provider: s.provider, model: s.model, effort: s.effort, maxTokens: s.maxTokens });
+
+/** Estimated US$ cost of a call, or null when the admin hasn't entered a price for the model. */
+export function costOf(s: Settings, model: string, input: number, output: number): number | null {
+  const p = s.prices[model];
+  return p ? (input * p.input + output * p.output) / 1e6 : null;
 }

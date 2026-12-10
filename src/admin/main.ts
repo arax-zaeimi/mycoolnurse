@@ -6,6 +6,7 @@ import '@fontsource/fredoka/600.css';
 import './admin.css';
 import { api, config, me, signIn, signOut, completeSignIn, ApiError } from '../net/api';
 import { TRACKS, ACAD_SOURCES, type Step } from '../data/academy';
+import { esc } from '../ui/html';
 
 type Provider = 'anthropic' | 'openai';
 type Effort = 'default' | 'low' | 'medium' | 'high';
@@ -20,7 +21,6 @@ interface UserRow { sub: string; username: string; email: string; status: string
 interface ContentItem { id: string; kind: 'lesson' | 'track'; trackId?: string; published: boolean; data: Record<string, unknown>; updatedAt: string; updatedBy: string }
 interface AnswerOut { provider: string; model: string; parts?: { text: string; cites: number[] }[]; sources?: { title: string; url: string; quotes: string[] }[]; usage?: { input: number; output: number }; ms?: number; cost?: number | null; error?: string; refused?: boolean; truncated?: boolean }
 
-const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 const $$ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => [...root.querySelectorAll<T>(sel)];
 const money = (n: number | null | undefined) => (n == null ? '—' : n < 0.01 && n > 0 ? '<$0.01' : '$' + n.toFixed(n < 10 ? 3 : 2));

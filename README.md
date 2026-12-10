@@ -171,22 +171,47 @@ Notes:
 ## Code map
 
 ```
-src/
-  data/        meds.ts (buddies + cases), departments.ts, stems.ts,
-               standards.ts (Canadian regulators), nclex.ts (test plan + case studies),
-               academy.ts (Unit Academy lessons and their sources)
-  tutor/       client.ts (calls the Nova tutor on the server)
-  library/     api.ts (library loading, live official-API lookups, interaction checker)
-  engine/      gfx.ts (renderer, toon shading, outlines), mascot.ts (Nova),
-               homeScene.ts (hub), unitScene.ts (the 3D ward)
-  game/        shift.ts (core loop + HUD), smash.ts (Suffix Smash)
-  ui/          screens.ts, library.ts (Drug Library, live search, checker),
-               learn.ts (Standards, quiz, NCLEX Lab), academy.ts (Unit Academy),
-               tutor.ts (Ask Nova sheet), buddy.ts, dom.ts, router.ts
-scripts/       build-library.mjs, build-catalog.mjs, formulary.mjs
-public/library generated drug data
-  core/        store.ts (local save), fx.ts (sound + haptics)
+src/                       the game (browser)
+  main.ts                  start-up: fonts, finishing a sign-in, first screen
+  data/                    content, all from official sources
+    meds.ts                Med Buddies and shift cases
+    departments.ts         playable units and unit labels
+    academy.ts             Unit Academy tracks, lessons and their sources
+    standards.ts, nclex.ts Canadian standards, NCLEX test plan and case studies
+    stems.ts               drug-name endings for Suffix Smash
+  core/                    store.ts (the save, levels, best scores), fx.ts (sound, vibration)
+  engine/                  Three.js: gfx.ts (renderer, toon look), mascot.ts (Nova),
+                           homeScene.ts, unitScene.ts (the 3D ward)
+  game/                    shift.ts (the shift loop and its RULES), shiftSheets.ts (case sheets),
+                           smash.ts (Suffix Smash)
+  library/                 Drug Library data: data.ts (load), search.ts, live.ts (official APIs),
+                           interactions.ts (the checker)
+  net/                     the server: api.ts (config, sign-in, requests), sync.ts (progress),
+                           content.ts (admin-added lessons), tutor.ts (Nova)
+  ui/                      screens: screens.ts (home, units, squad, results, settings),
+                           library.ts, academy.ts, learn.ts (Standards, NCLEX), tutor.ts (Ask Nova),
+                           and helpers: router.ts, dom.ts, html.ts (esc), quiz.ts, buddy.ts
+  styles/                  game.css, learn.css, academy.css
+  admin/                   the admin dashboard (admin.html)
+test/                      tests for the game's logic (npm test)
+scripts/                   build-library.mjs, build-catalog.mjs, formulary.mjs
+public/library/            generated drug data
+
+server/                    the API (TypeScript; AWS Lambda, or locally)
+  src/app.ts               the route table: path, who may call it, handler
+  src/routes/              tutor.ts (POST /ask), progress.ts, content.ts, admin.ts
+  src/ai/                  engine.ts (pick Claude or OpenAI), claude.ts, openai.ts,
+                           prompt.ts (Nova's instructions), mock.ts (local testing)
+  src/sources.ts           which official sites Nova may read, and reading them
+  src/validate.ts          checks for admin-added lessons and units
+  src/store.ts             DynamoDB, or memory for local runs and tests
+  src/settings.ts, auth.ts, users.ts, keys.ts, http.ts
+  src/handler.ts, local.ts entry points: Lambda, and the local server
+  test/                    API tests (cd server && npm test)
+infra/                     Terraform: bootstrap/ (state bucket), stack/ (everything else)
 ```
+
+Checks: `npm test` and `npm run check` for the game, `cd server && npm test && npm run check` for the API. Every pull request runs them.
 
 Tech: Three.js + TypeScript + Vite. No art or audio files: every character is built from code.
 

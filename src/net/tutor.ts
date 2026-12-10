@@ -1,6 +1,6 @@
 // Client for the Nova tutor on the MyCoolNurse server. The server holds the AI keys,
 // fetches the official pages named here, and answers only from them, with quotes.
-import { api, config, ApiError } from '../net/api';
+import { api, config, ApiError } from './api';
 
 export interface TutorSource { title: string; url: string; quotes: string[] }
 export interface TutorAnswer { parts: { text: string; cites: number[] }[]; sources: TutorSource[]; refused?: boolean; truncated?: boolean }

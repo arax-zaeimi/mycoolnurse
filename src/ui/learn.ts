@@ -3,7 +3,8 @@ import { el, $, actions, shuffle, confetti, countUp } from './dom';
 import { setScene } from '../engine/gfx';
 import { sfx, buzz } from '../core/fx';
 import { save, persist } from '../core/store';
-import { esc, drug } from './library';
+import { drug } from './library';
+import { esc } from './html';
 import { JURISDICTIONS, CNA_CODE, ISMP, REPORTING, STD_QUIZ, RETRIEVED, type Jurisdiction } from '../data/standards';
 import { TEST_PLAN, CLIENT_NEEDS, EXAM_FACTS, NCJMM, PHARM_ACTIVITIES, CJ_CASES } from '../data/nclex';
 

@@ -2,8 +2,8 @@
 // Nova (on the server) answers only from the official pages passed here, and shows its quotes.
 import { el, $ } from './dom';
 import { sfx, buzz } from '../core/fx';
-import { esc } from './library';
-import { askTutor, tutorOn, TutorError, type TutorAnswer } from '../tutor/client';
+import { esc } from './html';
+import { askTutor, tutorOn, TutorError, type TutorAnswer } from '../net/tutor';
 
 export interface NovaContext { title: string; urls?: string[]; drug?: string; suggestions?: string[] }
 
@@ -13,6 +13,7 @@ const ERR: Record<string, string> = {
   guest_daily_limit: 'That\'s today\'s limit for guests. Sign in (Settings ⚙️) for more questions.',
   invalid_token: 'Your sign-in expired. Sign in again from Settings ⚙️.',
   ai_error: 'Nova had trouble answering. Try again in a moment.',
+  ai_unavailable: 'Nova can\'t reach its AI service right now. Please try again later.',
   rate_limited: 'That\'s a lot of questions in a minute. Take a breath and try again shortly.',
   no_sources: 'Couldn\'t reach the official source pages just now. Try again in a moment.',
   busy: 'Nova is busy. Try again in a moment.',

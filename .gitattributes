@@ -1,0 +1,5 @@
+# One line-ending style for every text file, whatever the OS.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.zip binary

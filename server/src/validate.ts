@@ -1,4 +1,4 @@
-// Content the admin adds from the dashboard: new Academy lessons and new units.
+// Checks for content the admin adds from the dashboard: new Academy lessons and new units.
 // The same shapes as the built-in content in src/data/academy.ts. Every lesson step must
 // cite a page on an official site, which keeps the app's "official sources only" rule.
 import { isOfficialUrl } from './sources.js';
