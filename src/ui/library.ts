@@ -4,9 +4,10 @@ import { setScene } from '../engine/gfx';
 import { sfx, buzz } from '../core/fx';
 import { MEDS } from '../data/meds';
 import { medDetail } from './screens';
+import { askNova } from './tutor';
 import {
-  loadIndex, loadDrug, searchIndex, liveLookup, checkPair, norm, LEVEL_INFO,
-  type DrugData, type IndexDrug, type LibIndex, type LiveStep, type Side, type Level,
+  loadIndex, loadDrug, loadCatalog, searchIndex, searchCatalog, liveLookup, checkPair, norm, LEVEL_INFO,
+  type DrugData, type IndexDrug, type CatDrug, type Catalog, type LibIndex, type LiveStep, type Side, type Level,
 } from '../library/api';
 
 type Back = () => void;
@@ -48,10 +49,13 @@ export function library(back: Back, opts: { q?: string; f?: string } = {}) {
     const input = $<HTMLInputElement>(view, 'input');
     const list = $(view, '[data-list]');
     let idx: LibIndex | null = null;
+    let cat: Catalog | null = null;
+    let skip = new Set<string>();
+    let richId = new Map<string, string>();
     let filter = opts.f || 'all';
 
     const filtersHTML = (meta: LibIndex['meta']) => [
-      ['all', 'All'], ['ha', '⚠️ High-alert'], ['boxed', '⬛ Boxed warning'],
+      ['all', 'All'], ['ca', '🍁 All Canada'], ['ha', '⚠️ High-alert'], ['boxed', '⬛ Boxed warning'],
       ...UNIT_ORDER.filter((u) => meta.units[u]).map((u) => [u, UNIT_SHORT[u]]),
     ].map(([k, l]) => `<button class="chip${k === filter ? ' on' : ''}" data-a="filter" data-k="${k}">${l}</button>`).join('');
 
@@ -65,6 +69,20 @@ export function library(back: Back, opts: { q?: string; f?: string } = {}) {
       </button>`;
     };
 
+    const titleBrand = (b: string) => b.toLowerCase().replace(/(^|[\s\-/])([a-z])/g, (m, a, c) => a + c.toUpperCase());
+    const catCard = (d: CatDrug, i: number) => {
+      const key = norm(d.n);
+      const brand = d.b.find((b) => !norm(b).startsWith(key.split(' ')[0])) || '';
+      const ctrl = d.s.find((s) => /Narcotic|Controlled|Targeted/.test(s));
+      return `<button class="lib-card cat" data-a="cat" data-n="${esc(d.n)}" style="--i:${Math.min(i, 14)};${pillStyle(key)}">
+        <i class="pill"></i>
+        <span class="lc-txt"><b>${esc(d.n)}</b><small>${esc(d.a?.[1] || d.r.join(', '))}${brand ? ` · ${esc(titleBrand(brand))}` : ''}</small>
+          <span class="lc-tags">${ctrl ? `<em class="t-ha">${esc(ctrl)}</em>` : ''}${d.s.includes('OTC') && d.s.length === 1 ? '<em class="t-otc">OTC</em>' : ''}<em class="t-ca">${d.c} Canadian product${d.c === 1 ? '' : 's'}</em></span></span>
+        <em class="lc-go">${skip.has(key) ? '›' : '🌐'}</em>
+      </button>`;
+    };
+    const catHead = (n: number) => `<h4 class="lib-sec"><span>🍁 More Canadian medications</span><small>${n} · details load live from official sources</small></h4>`;
+
     const liveCard = (q: string, strong: boolean) => `<button class="live-card${strong ? ' strong' : ''}" data-a="live">
       <span class="globe">🌐</span>
       <span><b>Search official sources for “${esc(q)}”</b><small>RxNorm · FDA label · Health Canada · MedlinePlus</small></span><em>›</em></button>`;
@@ -72,27 +90,51 @@ export function library(back: Back, opts: { q?: string; f?: string } = {}) {
     const render = () => {
       if (!idx) return;
       const q = input.value.trim();
+      if (filter === 'ca') {
+        if (!cat) { list.innerHTML = skeleton(8); return; }
+        const all = q ? searchCatalog(cat.drugs, q, new Set()) : [...cat.drugs].sort((a, b) => a.n.localeCompare(b.n));
+        $(view, '[data-count]').textContent = String(all.length);
+        list.innerHTML = (all.length ? `<h4 class="lib-sec"><span>🍁 Every medication marketed in Canada</span><small>${cat.meta.count.toLocaleString()} ingredient sets · ${cat.meta.products.toLocaleString()} products</small></h4>` : '')
+          + all.slice(0, 150).map(catCard).join('')
+          + (all.length > 150 ? `<p class="lib-foot">Showing 150 of ${all.length.toLocaleString()}. Type to narrow it down.</p>` : '')
+          + (q && !all.length ? `<div class="empty"><b>Not marketed in Canada under that name</b><small>Try the live search across official sources.</small></div>${liveCard(q, true)}` : q ? liveCard(q, false) : '')
+          + `<p class="lib-foot">${esc(cat.meta.source)}</p>`;
+        list.scrollTop = 0;
+        return;
+      }
       let rows = searchIndex(idx.drugs, q);
       if (filter === 'ha') rows = rows.filter((d) => d.ha);
       else if (filter === 'boxed') rows = rows.filter((d) => d.boxed);
       else if (filter !== 'all') rows = rows.filter((d) => d.units.includes(filter));
       $(view, '[data-count]').textContent = String(rows.length);
-      const head = q && rows.length === 0 ? `<div class="empty"><b>Not in the library yet</b><small>Search the official databases live. Results open right here.</small></div>${liveCard(q, true)}` : '';
-      list.innerHTML = head + rows.slice(0, 120).map(card).join('') + (q && rows.length ? liveCard(q, false) : '')
-        + (!q ? `<p class="lib-foot">${esc(idx.meta.count)} medications · built ${esc(idx.meta.built)}<br>Sources: FDA labels (openFDA), Health Canada DPD, ISMP Canada.</p>` : '');
+      const more = q && cat && filter === 'all' ? searchCatalog(cat.drugs, q, skip) : [];
+      const head = q && rows.length === 0 && more.length === 0 ? `<div class="empty"><b>Not in the library yet</b><small>Search the official databases live. Results open right here.</small></div>${liveCard(q, true)}` : '';
+      if (more.length) $(view, '[data-count]').textContent = String(rows.length + more.length);
+      list.innerHTML = head + (rows.length && more.length ? `<h4 class="lib-sec"><span>📘 In-depth guides</span><small>${rows.length}</small></h4>` : '')
+        + rows.slice(0, 120).map(card).join('')
+        + (more.length ? catHead(more.length) + more.slice(0, 60).map((d, i) => catCard(d, i + rows.length)).join('') : '')
+        + (q && (rows.length || more.length) ? liveCard(q, false) : '')
+        + (!q ? `<p class="lib-foot">${esc(idx.meta.count)} in-depth guides${cat ? ` + ${cat.meta.count.toLocaleString()} Canadian medications (search them, or tap 🍁 All Canada)` : ''} · built ${esc(idx.meta.built)}<br>Sources: FDA labels (openFDA), Health Canada DPD, ISMP Canada.</p>` : '');
       list.scrollTop = 0;
     };
 
     loadIndex().then((i) => {
       idx = i;
+      skip = new Set(i.drugs.map((d) => norm(d.name)));
+      richId = new Map(i.drugs.map((d) => [norm(d.name), d.id]));
       $(view, '[data-filters]').innerHTML = filtersHTML(i.meta);
       render();
+      loadCatalog().then((c) => { cat = c; render(); }).catch(() => {});
     }).catch(() => { list.innerHTML = `<div class="empty"><b>Couldn't load the library</b><small>Check your connection and try again.</small></div>`; });
 
     let t = 0;
     input.addEventListener('input', () => { clearTimeout(t); t = window.setTimeout(render, 90); });
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { input.blur(); const q = input.value.trim(); if (q && idx && !searchIndex(idx.drugs, q).length) live(q, self); }
+      if (e.key === 'Enter') {
+        input.blur();
+        const q = input.value.trim();
+        if (q && idx && !searchIndex(idx.drugs, q).length && !(cat && searchCatalog(cat.drugs, q, skip).length)) live(q, self);
+      }
     });
     const self = () => library(back, { q: input.value, f: filter });
 
@@ -106,6 +148,7 @@ export function library(back: Back, opts: { q?: string; f?: string } = {}) {
       },
       drug: (b) => drug(b.dataset.id!, self),
       live: () => live(input.value.trim(), self),
+      cat: (b) => { const id = richId.get(norm(b.dataset.n!)); if (id) drug(id, self); else live(b.dataset.n!, self); },
       checker: () => checker(self),
     });
     if (!opts.q) setTimeout(() => input.focus({ preventScroll: true }), 350);
@@ -183,6 +226,7 @@ function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
         ${d.units.map((u) => `<em class="b-u">${UNIT_SHORT[u] || u}</em>`).join('')}
       </div>
       ${d.suggestion ? `<p class="dp-sugg">Did you mean <button data-a="sugg" data-q="${esc(d.suggestion)}">${esc(d.suggestion)}</button>?</p>` : ''}
+      ${d.us || d.canada ? `<button class="nova-link" data-a="nova"><span class="nova-orb sm"><i></i><i></i><i></i></span><span>Ask <b>Nova</b> about ${esc(d.name)}</span><i>›</i></button>` : ''}
       ${buddy ? `<button class="buddy-link" data-a="buddy" data-id="${buddy.id}" style="--c1:${buddy.c1}"><span>${buddy.acc}</span><span>Meet <b>${esc(buddy.nick)}</b>, its Med Buddy</span><i>›</i></button>` : ''}
     </div>
     <nav class="seg" role="tablist">${tabs.map(([k, l], i) => `<button class="seg-b${i ? '' : ' on'}" data-a="tab" data-k="${k}" role="tab">${l}</button>`).join('')}<i class="seg-ink"></i></nav>
@@ -252,6 +296,7 @@ function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
   }
 
   actions(view, {
+    nova: () => askNova({ title: d.name, drug: d.us?.generic || d.name, suggestions: ['What is it used for?', 'What should I monitor?', 'What are the boxed warnings?'] }),
     back,
     tab: (b) => {
       // Keep the tab bar where it is, and start the new pane at its top.

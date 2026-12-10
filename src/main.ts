@@ -4,6 +4,7 @@ import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
 import './style.css';
 import './learn.css';
+import './academy.css';
 import { sfx } from './core/fx';
 import { home } from './ui/screens';
 

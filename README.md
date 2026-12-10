@@ -21,7 +21,9 @@ Production build: `npm run build` → `dist/` (static files, host anywhere).
 | **Shift** | A 3D ward with 6 beds, live ECG monitors and unit-specific equipment. Beds start alarming; tap one, read the case and vitals, and pick the right **Med Buddy**. Stabilize 10 patients before the **CHAOS** meter hits 100%. |
 | **Suffix Smash** | 45-second arcade round: a drug name drops in, and you smash its family (‑olol, ‑pril, ‑sartan, ‑prazole…). |
 | **Med Squad** | Your collection: every buddy you've met, with a full profile and mastery stars. Each profile links to the drug's official label. |
-| **Drug Library** | 212 medications nurses meet on the units, searchable by name, brand or class, with filters for unit, ISMP high-alert and boxed warnings. Each drug page shows the official label, Canadian products and DINs, label-sourced interactions and its sources. |
+| **Drug Library** | Every human drug marketed in Canada (1,841 ingredient sets from 11,515 Health Canada products), searchable by name, brand or class. 212 of them have in-depth pages built ahead of time, with filters for unit, ISMP high-alert and boxed warnings: the official label, Canadian products and DINs, label-sourced interactions and sources. Every other drug opens a live page from the official databases. |
+| **Unit Academy** | For nurses moving to a new unit, starting with **ICU** and **Cardiology/CCU**. Each unit has lessons (cards, nursing-priority questions, put-the-steps-in-order drills and sort-it games), a *Class match* game built from the FDA drug classes of the unit's drugs, and a timed *First shift* challenge with 3 lives. Every lesson step links to the official page it was written from. |
+| **Ask Nova** | An AI tutor button on Academy lessons and drug pages. It answers only from the official pages and labels behind what's on screen, with quotes. It needs the MyCoolNurse server, and stays switched off until that is live. |
 | **Live search** | If the library doesn't have a drug, the app looks it up live in official databases (RxNorm, the FDA label, Health Canada's DPD and MedlinePlus) and shows the result on the same page. |
 | **Interaction checker** | Pick any two drugs. It reads both FDA labels live and quotes every sentence where one names the other or its class, tagged by the label's own wording (contraindicated, avoid, serious, monitor). |
 | **Standards** | Medication standards from every Canadian nursing regulator (CNO, OIIQ, BCCNM, CRNA, CRNS, CRNM, CNNB, NSNMR, PEICNM, NLCN, CNNN, YRNA), the CNA Code of Ethics, the ISMP Canada high-alert list and a 10-scenario Standards Quiz. |
@@ -65,6 +67,7 @@ Every clinical fact in the app comes from one of these, and the app links to it:
 | Ethics | [CNA Code of Ethics for Nurses (2025)](https://cna-aiic.ca/en/nursing/regulated-nursing-in-canada/nursing-ethics/2025-coe) |
 | NCLEX-RN | NCSBN, [2026 NCLEX-RN Test Plan](https://www.ncsbn.org/files/2026_rn_test-plan.pdf) |
 | ASA in a heart attack | [Heart & Stroke Foundation of Canada](https://www.heartandstroke.ca/heart-disease/conditions/heart-attack) |
+| Unit Academy lessons | [NHLBI (NIH) health topics](https://www.nhlbi.nih.gov/health) (cardiac cath, arrhythmias, AF, heart attack, heart failure, cardiogenic shock, pacemakers, defibrillators, cardiac arrest, ventilator, ARDS), [CDC: About sepsis](https://www.cdc.gov/sepsis/about/index.html), [CACCN Standards for Critical Care Nursing Practice](https://www.caccn.ca/standards-for-critical-care-nursing-practice). Each step names its page in [src/data/academy.ts](src/data/academy.ts). |
 
 Things to know:
 
@@ -72,6 +75,7 @@ Things to know:
 - **Interactions are text matches.** The checker quotes what the labels say. It isn't a full interaction database, and "not mentioned" doesn't mean safe.
 - **ONA vs CNO.** The Ontario Nurses' Association is the union. Ontario's practice standards come from the regulator, the College of Nurses of Ontario.
 - **Case values use Canadian SI units** (mmol/L, g/L, µmol/L).
+- **Academy sources are mostly patient-level pages.** NHLBI and CDC pages are official but written for the public; the lessons stay within what they say. CACCN's standards are copyrighted, so the app links to them rather than quoting them.
 
 ## Rebuilding the Drug Library
 
@@ -80,7 +84,13 @@ node scripts/build-library.mjs              # downloads the Health Canada extrac
 node scripts/build-library.mjs --dpd <dir>  # or reuse an unzipped DPD extract (allfiles.zip)
 ```
 
-The list of drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Add an entry there and rebuild. API responses are cached in `scripts/.cache/` (git-ignored). The output goes to `public/library/` (one JSON file per drug, plus `index.json` and `rules.json`).
+The Canadian catalogue (`public/library/catalog.json`) is built from the same Health Canada extract, with no network calls:
+
+```bash
+node scripts/build-catalog.mjs --dpd <dir>
+```
+
+The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Add an entry there and rebuild. API responses are cached in `scripts/.cache/` (git-ignored). The output goes to `public/library/` (one JSON file per drug, plus `index.json` and `rules.json`).
 
 > ⚠️ Learning tool, not a clinical reference. Always follow orders, drug references and facility protocols.
 > Content should get a review by a clinical educator / pharmacist before release.
@@ -90,14 +100,17 @@ The list of drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Add an entr
 ```
 src/
   data/        meds.ts (buddies + cases), departments.ts, stems.ts,
-               standards.ts (Canadian regulators), nclex.ts (test plan + case studies)
+               standards.ts (Canadian regulators), nclex.ts (test plan + case studies),
+               academy.ts (Unit Academy lessons and their sources)
+  tutor/       client.ts (calls the Nova tutor on the server)
   library/     api.ts (library loading, live official-API lookups, interaction checker)
   engine/      gfx.ts (renderer, toon shading, outlines), mascot.ts (Nova),
                homeScene.ts (hub), unitScene.ts (the 3D ward)
   game/        shift.ts (core loop + HUD), smash.ts (Suffix Smash)
   ui/          screens.ts, library.ts (Drug Library, live search, checker),
-               learn.ts (Standards, quiz, NCLEX Lab), buddy.ts, dom.ts, router.ts
-scripts/       build-library.mjs, formulary.mjs
+               learn.ts (Standards, quiz, NCLEX Lab), academy.ts (Unit Academy),
+               tutor.ts (Ask Nova sheet), buddy.ts, dom.ts, router.ts
+scripts/       build-library.mjs, build-catalog.mjs, formulary.mjs
 public/library generated drug data
   core/        store.ts (local save), fx.ts (sound + haptics)
 ```

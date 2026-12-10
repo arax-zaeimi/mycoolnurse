@@ -11,6 +11,7 @@ import { runShift, type ShiftResult } from '../game/shift';
 import { runSmash } from '../game/smash';
 import { library, drug } from './library';
 import { standards, nclex } from './learn';
+import { academy } from './academy';
 
 let homeScene: HomeScene | null = null;
 const hs = () => (homeScene ??= new HomeScene());
@@ -74,6 +75,7 @@ export function home() {
           <button class="btn sun" data-a="smash">⚡ Suffix Smash</button>
         </div>
         <nav class="learn-row">
+          <button class="learn-tile acd" data-a="academy"><span>🏥</span><b>Academy</b></button>
           <button class="learn-tile lib" data-a="library"><span>📚</span><b>Library</b></button>
           <button class="learn-tile std" data-a="standards"><span>🍁</span><b>Standards</b></button>
           <button class="learn-tile ncl" data-a="nclex"><span>🎓</span><b>NCLEX</b></button>
@@ -102,6 +104,7 @@ export function home() {
       smash: () => smash(),
       settings: () => settings(view),
       motd: () => medDetail(view, motd.id, true),
+      academy: () => academy(home),
       library: () => library(home),
       standards: () => standards(home),
       nclex: () => nclex(home),

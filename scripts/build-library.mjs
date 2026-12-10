@@ -60,7 +60,7 @@ async function ensureDpd() {
 }
 
 function readCsv(name) {
-  const text = fs.readFileSync(path.join(DPD_DIR, name), 'latin1');
+  const text = fs.readFileSync(path.join(DPD_DIR, name), 'utf8');
   const rows = [];
   for (const line of text.split(/\r?\n/)) {
     if (!line) continue;
