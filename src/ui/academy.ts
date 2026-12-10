@@ -8,6 +8,7 @@ import { save, persist } from '../core/store';
 import { esc, drug } from './library';
 import { askNova } from './tutor';
 import { loadIndex, type IndexDrug } from '../library/api';
+import { ensureContent } from '../net/content';
 import { TRACKS, ACAD_SOURCES, trackById, type Track, type Lesson, type Step } from '../data/academy';
 
 type Back = () => void;
@@ -15,7 +16,8 @@ type QStep = Exclude<Step, { k: 'card' }>;
 
 const lessonStars = (l: Lesson) => save.best['acad:' + l.id] ?? -1;
 const trackDone = (t: Track) => t.lessons.filter((l) => lessonStars(l) >= 0).length;
-const srcOf = (k: string) => ACAD_SOURCES[k];
+// A step's source is a key into ACAD_SOURCES (built-in lessons) or a full URL (admin-added lessons).
+const srcOf = (k: string) => ACAD_SOURCES[k] || (/^https:\/\//.test(k) ? { org: new URL(k).hostname.replace(/^www\./, ''), title: 'Official source', url: k } : undefined);
 const srcChip = (k: string) => {
   const s = srcOf(k);
   return s ? `<a class="src-chip" href="${esc(s.url)}" target="_blank" rel="noopener"><i>📎</i><span><b>${esc(s.org)}</b> · ${esc(s.title)}</span>↗</a>` : '';
@@ -27,6 +29,11 @@ const ring = (done: number, total: number, color: string) => {
 
 // ─────────────────────── HUB ───────────────────────
 export function academy(back: Back) {
+  // Admin-added lessons load first (briefly; the built-in ones work offline).
+  Promise.race([ensureContent(), new Promise((r) => setTimeout(r, 2500))]).finally(() => academyNow(back));
+}
+
+function academyNow(back: Back) {
   go((root) => {
     setScene(null);
     const view = el(`
