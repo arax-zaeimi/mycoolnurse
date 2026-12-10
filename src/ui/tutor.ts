@@ -8,7 +8,11 @@ import { askTutor, tutorOn, TutorError, type TutorAnswer } from '../tutor/client
 export interface NovaContext { title: string; urls?: string[]; drug?: string; suggestions?: string[] }
 
 const ERR: Record<string, string> = {
-  off: 'Nova isn\'t connected in this build yet.',
+  off: 'Nova is switched off right now.',
+  daily_limit: 'You\'ve reached today\'s question limit. Nova will be back tomorrow.',
+  guest_daily_limit: 'That\'s today\'s limit for guests. Sign in (Settings ⚙️) for more questions.',
+  invalid_token: 'Your sign-in expired. Sign in again from Settings ⚙️.',
+  ai_error: 'Nova had trouble answering. Try again in a moment.',
   rate_limited: 'That\'s a lot of questions in a minute. Take a breath and try again shortly.',
   no_sources: 'Couldn\'t reach the official source pages just now. Try again in a moment.',
   busy: 'Nova is busy. Try again in a moment.',
@@ -27,9 +31,9 @@ function answerHTML(a: TutorAnswer) {
     <p class="nova-note">Nova is an AI study tutor. It answers only from the pages above, and can still make mistakes: check the quotes. Learning only, not clinical advice.</p>`;
 }
 
-export function askNova(ctx: NovaContext) {
+export async function askNova(ctx: NovaContext) {
+  const on = await tutorOn();
   document.querySelector('.nova-sheet')?.remove();
-  const on = tutorOn();
   const sheet = el(`
   <div class="nova-sheet" role="dialog" aria-label="Ask Nova">
     <div class="nova-scrim" data-x></div>

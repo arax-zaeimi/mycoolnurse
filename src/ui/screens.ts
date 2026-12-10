@@ -12,6 +12,8 @@ import { runSmash } from '../game/smash';
 import { library, drug } from './library';
 import { standards, nclex } from './learn';
 import { academy } from './academy';
+import { config, me, signIn, signOut } from '../net/api';
+import { syncState, onSync } from '../net/sync';
 
 let homeScene: HomeScene | null = null;
 const hs = () => (homeScene ??= new HomeScene());
@@ -368,6 +370,7 @@ function settings(host: HTMLElement) {
         <button class="toggle${save.haptics ? ' on' : ''}" data-a="t" data-k="haptics"><span>📳 Vibration</span><i></i></button>
         <button class="toggle${save.unlockAll ? ' on' : ''}" data-a="t" data-k="unlockAll"><span>🔓 Unlock all buddies (demo)</span><i></i></button>
       </div>
+      <div class="acct" data-acct hidden></div>
       <button class="btn coral small" data-a="reset">Reset progress</button>
       <p class="disclaimer">MyCoolNurse is a learning game, not a clinical reference. Always follow your orders, drug references and facility protocols.</p>
       <button class="btn teal wide" data-a="close">Done</button>
@@ -376,6 +379,16 @@ function settings(host: HTMLElement) {
   host.appendChild(ov);
   const input = $<HTMLInputElement>(ov, 'input');
   let armed = false;
+  const acct = $(ov, '[data-acct]');
+  const SYNC = { guest: '', syncing: '⏳ Syncing…', synced: '✓ Progress saved to your account', error: '⚠️ Couldn\'t sync. Will retry.' };
+  const drawAcct = () => {
+    const u = me();
+    acct.innerHTML = u
+      ? `<div class="acct-row"><span class="acct-av">${(u.email[0] || '?').toUpperCase()}</span><span><b>${u.email.replace(/</g, '&lt;')}</b><small>${SYNC[syncState()]}</small></span></div>
+         <div class="row">${u.admin ? '<a class="btn violet small" href="admin.html">🛠️ Admin</a>' : ''}<button class="btn small acct-out" data-a="out">Sign out</button></div>`
+      : `<p class="acct-lead">Sign in to keep your progress on every device and get more Ask Nova questions.</p><button class="btn violet wide small" data-a="in">Sign in or create account</button>`;
+  };
+  config().then((c) => { if (c) { acct.hidden = false; drawAcct(); onSync(drawAcct); } });
   const close = () => {
     save.name = input.value.trim().slice(0, 16) || save.name || 'Nova';
     persist();
@@ -389,6 +402,8 @@ function settings(host: HTMLElement) {
       t.classList.toggle('on', save[k]);
       persist();
     },
+    in: () => { signIn(); },
+    out: () => { signOut(); },
     reset: (t) => {
       if (!armed) { armed = true; t.textContent = 'Tap again to erase everything'; return; }
       resetSave();

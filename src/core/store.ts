@@ -29,8 +29,13 @@ function load(): SaveData {
 
 export const save: SaveData = load();
 
-export function persist() {
+const listeners: (() => void)[] = [];
+/** Runs after every save (used to sync progress to the server for signed-in nurses). */
+export function onPersist(f: () => void) { listeners.push(f); }
+
+export function persist(quiet = false) {
   try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* ignore */ }
+  if (!quiet) listeners.forEach((f) => f());
 }
 
 export function resetSave() {

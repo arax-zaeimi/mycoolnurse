@@ -10,7 +10,9 @@ npm run dev          # opens on http://localhost:5173 and prints a Network URL
 ```
 
 Open the **Network URL** on your phone (same Wi‑Fi) to play it on Android or iPhone.
-Production build: `npm run build` → `dist/` (static files, host anywhere).
+Production build: `npm run build` → `dist/`.
+
+The game plays fully without the server. The server adds Ask Nova, nurse accounts with saved progress, and the admin dashboard (see [The server](#the-server)).
 
 ## The game
 
@@ -23,7 +25,7 @@ Production build: `npm run build` → `dist/` (static files, host anywhere).
 | **Med Squad** | Your collection: every buddy you've met, with a full profile and mastery stars. Each profile links to the drug's official label. |
 | **Drug Library** | Every human drug marketed in Canada (1,841 ingredient sets from 11,515 Health Canada products), searchable by name, brand or class. 212 of them have in-depth pages built ahead of time, with filters for unit, ISMP high-alert and boxed warnings: the official label, Canadian products and DINs, label-sourced interactions and sources. Every other drug opens a live page from the official databases. |
 | **Unit Academy** | For nurses moving to a new unit, starting with **ICU** and **Cardiology/CCU**. Each unit has lessons (cards, nursing-priority questions, put-the-steps-in-order drills and sort-it games), a *Class match* game built from the FDA drug classes of the unit's drugs, and a timed *First shift* challenge with 3 lives. Every lesson step links to the official page it was written from. |
-| **Ask Nova** | An AI tutor button on Academy lessons and drug pages. It answers only from the official pages and labels behind what's on screen, with quotes. It needs the MyCoolNurse server, and stays switched off until that is live. |
+| **Ask Nova** | An AI tutor button on Academy lessons and drug pages. It answers only from the official pages and labels behind what's on screen, with quotes. It runs on the MyCoolNurse server, which holds the AI keys; the admin picks Claude or OpenAI and the model. Off when there is no server. |
 | **Live search** | If the library doesn't have a drug, the app looks it up live in official databases (RxNorm, the FDA label, Health Canada's DPD and MedlinePlus) and shows the result on the same page. |
 | **Interaction checker** | Pick any two drugs. It reads both FDA labels live and quotes every sentence where one names the other or its class, tagged by the label's own wording (contraindicated, avoid, serious, monitor). |
 | **Standards** | Medication standards from every Canadian nursing regulator (CNO, OIIQ, BCCNM, CRNA, CRNS, CRNM, CNNB, NSNMR, PEICNM, NLCN, CNNN, YRNA), the CNA Code of Ethics, the ISMP Canada high-alert list and a 10-scenario Standards Quiz. |
@@ -94,6 +96,77 @@ The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Ad
 
 > ⚠️ Learning tool, not a clinical reference. Always follow orders, drug references and facility protocols.
 > Content should get a review by a clinical educator / pharmacist before release.
+
+## The server
+
+```
+ phone / browser ──► CloudFront + S3          the game and admin.html (static files)
+        │
+        ├──► Cognito                          sign-in page (email + password, optional Google)
+        │
+        └──► API Gateway ──► Lambda (server/) ──► DynamoDB   settings, progress, lessons, usage
+                                     │
+                                     ├──► SSM Parameter Store  the AI keys (encrypted)
+                                     ├──► Claude or OpenAI      only from here: keys never reach the app
+                                     └──► official sites        pages and FDA labels for Nova's answers
+```
+
+- **Guests play without an account.** Progress stays on the phone. Signing in (Settings → Sign in) saves it to the server and across devices; the two copies merge, keeping the best of each.
+- **Ask Nova** sends the question and the lesson's official source links to the server. The server fetches only allowlisted official sites (`server/src/sources.ts`), asks the chosen AI to answer from that text, and checks every quote against it. Per-minute and per-day limits apply to guests and signed-in nurses separately.
+- **Admin dashboard** (`/admin.html`, admins only):
+  - *AI engine*: Claude or OpenAI, the model (listed live from the provider), effort, answer length, limits, and the prices used for cost estimates. Nova can be switched off.
+  - *Compare models*: one question to up to four engines side by side, with time, tokens and estimated cost.
+  - *Content*: add or edit Academy lessons and units. Every step must cite an https page on an official site; drafts stay hidden until published.
+  - *Nurses*: accounts with their progress; disable, make admin, reset progress, delete.
+  - *Usage & cost*: questions, tokens and estimated cost by model and day.
+
+### Running it locally
+
+```bash
+cd server && npm install
+ANTHROPIC_API_KEY=sk-ant-... OPENAI_API_KEY=sk-... npm start   # http://localhost:8787, data in memory
+# no keys? MOCK_LLM=1 npm start gives canned answers
+cd .. && VITE_API_URL=http://localhost:8787 npm run dev
+```
+
+Locally, "Sign in" asks for a test name instead of opening Cognito (`nurse`, or `boss:admin` for an admin). `cd server && npm test` runs the API tests.
+
+### Deploying to AWS
+
+Everything is Terraform in `infra/`, region `ca-central-1`. You need the AWS CLI, Terraform 1.10+ and the GitHub CLI.
+
+```bash
+aws login
+# 1. Once: the bucket for Terraform's state
+cd infra/bootstrap && terraform init && terraform apply
+echo 'bucket = "<state_bucket from the output>"' >  ../stack/backend.hcl
+echo 'region = "ca-central-1"'                    >> ../stack/backend.hcl
+
+# 2. The app
+cd ../../server && npm ci && npm run bundle          # the first API version
+cd ../infra/stack
+export GITHUB_TOKEN=$(gh auth token)                 # Terraform writes the deploy settings into the repo
+terraform init -backend-config=backend.hcl
+terraform apply -var budget_email=you@example.com    # add -var create_oidc_provider=true if the account has no GitHub OIDC provider yet
+```
+
+Then, once:
+
+```bash
+# The AI keys go straight into encrypted SSM parameters: never into Terraform, GitHub or the app.
+aws ssm put-parameter --overwrite --type SecureString --name /mycoolnurse/anthropic_api_key --value 'sk-ant-...'
+aws ssm put-parameter --overwrite --type SecureString --name /mycoolnurse/openai_api_key   --value 'sk-...'
+
+# Make yourself admin: sign up in the game first (Settings → Sign in), then
+aws cognito-idp admin-add-user-to-group --user-pool-id <user_pool_id output> --username you@example.com --group-name admin
+```
+
+Sign out and in again so the new admin rights reach your token. From then on every push to `main` builds, tests and deploys (`.github/workflows/deploy.yml`): the API to Lambda, the game to S3, then a CloudFront refresh. Keys can be changed any time with the same `put-parameter` command; the server picks them up within five minutes.
+
+Notes:
+- **Sign-up emails** go through Cognito's built-in sender, which allows only a small number of emails a day. Before inviting many nurses, set the pool up to send through Amazon SES.
+- **Native apps** (Capacitor) load from their own origin. Add it with `-var 'extra_origins=["capacitor://localhost","https://localhost"]'` so the API and sign-in accept it.
+- **Costs**: with few players the AWS side stays within or near the free tiers (Lambda, API Gateway, DynamoDB on demand, CloudFront, Cognito Essentials); the budget email warns you if the account's monthly spend passes `budget_usd` (default 15 USD). The AI providers bill you separately for Nova; the dashboard's *Usage & cost* page estimates it.
 
 ## Code map
 
