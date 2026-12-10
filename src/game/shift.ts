@@ -62,7 +62,7 @@ export function runShift(root: HTMLElement, dept: Dept, cb: { onDone: (r: ShiftR
     <div class="hud-bottom">
       <button class="coffee-btn" data-a="coffee" aria-label="Coffee break"><span class="cup">☕</span><b class="coffee-n">1</b></button>
       <div class="hint">Get ready…</div>
-      <div class="unit-chip">${dept.emoji} ${dept.id === 'hd' ? 'HD' : dept.name}</div>
+      <div class="unit-chip">${dept.emoji} ${dept.id === 'hd' ? 'HD' : dept.id === 'mh' ? 'MH' : dept.name}</div>
     </div>
     <div class="sheet-wrap"><div class="sheet-dim"></div><div class="sheet"></div></div>
     <div class="overlay intro open">

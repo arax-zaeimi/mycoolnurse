@@ -9,6 +9,8 @@ import { save, persist, resetSave, levelInfo, isMet } from '../core/store';
 import { sfx, buzz } from '../core/fx';
 import { runShift, type ShiftResult } from '../game/shift';
 import { runSmash } from '../game/smash';
+import { library, drug } from './library';
+import { standards, nclex } from './learn';
 
 let homeScene: HomeScene | null = null;
 const hs = () => (homeScene ??= new HomeScene());
@@ -24,7 +26,7 @@ const SAYINGS = [
   'Let\'s learn a buddy or two tonight! 💊',
 ];
 
-const DEPT_LABEL: Record<string, string> = { icu: 'ICU', ccu: 'CCU', hd: 'HD', er: 'ER' };
+const DEPT_LABEL: Record<string, string> = { icu: 'ICU', ccu: 'CCU', hd: 'HD', er: 'ER', mh: 'MH' };
 
 const stars = (n: number, max = 3) => Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('');
 
@@ -71,6 +73,11 @@ export function home() {
           <button class="btn violet" data-a="squad">💊 Med Squad <span class="count-pill">${metCount}/${MEDS.length}</span></button>
           <button class="btn sun" data-a="smash">⚡ Suffix Smash</button>
         </div>
+        <nav class="learn-row">
+          <button class="learn-tile lib" data-a="library"><span>📚</span><b>Library</b></button>
+          <button class="learn-tile std" data-a="standards"><span>🍁</span><b>Standards</b></button>
+          <button class="learn-tile ncl" data-a="nclex"><span>🎓</span><b>NCLEX</b></button>
+        </nav>
       </div>
     </section>`);
     root.appendChild(view);
@@ -95,6 +102,9 @@ export function home() {
       smash: () => smash(),
       settings: () => settings(view),
       motd: () => medDetail(view, motd.id, true),
+      library: () => library(home),
+      standards: () => standards(home),
+      nclex: () => nclex(home),
     });
 
     if (!save.name) onboarding(view);
@@ -314,6 +324,7 @@ export function medDetail(host: HTMLElement, id: string, force = false) {
         <div class="quiz-q"><span class="quiz-tag">⚡ QUICK CHECK</span><p>${m.quiz.q}</p></div>
         <div class="quiz-opts">${answers.map((a) => `<button class="qopt" data-a="quiz" data-ok="${a.ok}">${a.t}</button>`).join('')}</div>
       </div>
+      <button class="btn violet wide label-btn" data-a="label">📖 Official label · Canadian products · interactions</button>
       <div class="mc-mastery"><span>Mastery</span><div class="mastery">${stars(mastery, 5)}</div></div>
     </div>
   </div>`);
@@ -323,6 +334,12 @@ export function medDetail(host: HTMLElement, id: string, force = false) {
   ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
   actions(ov, {
     close,
+    label: () => {
+      // Come back to whichever screen opened the card.
+      const back = host.classList.contains('squad') ? () => squad() : host.classList.contains('results') ? () => home() : host.classList.contains('drugpage') ? null : () => home();
+      if (!back) { close(); return; }
+      drug(m.lib || m.id, back);
+    },
     quiz: (t) => {
       const box = t.closest<HTMLElement>('.quiz')!;
       if (box.classList.contains('done')) return;

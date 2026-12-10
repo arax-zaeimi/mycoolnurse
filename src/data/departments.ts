@@ -1,6 +1,6 @@
 import type { DeptId } from './meds';
 
-export type Prop = 'vent' | 'cart' | 'dialysis' | 'iv';
+export type Prop = 'vent' | 'cart' | 'dialysis' | 'iv' | 'calm';
 
 export interface Dept {
   id: DeptId;
@@ -25,6 +25,8 @@ export const DEPTS: Dept[] = [
     tag: 'Filters, fluids & phosphorus', diff: 2, prop: 'dialysis', caseTime: 38 },
   { id: 'er', name: 'ER', full: 'Emergency Room', emoji: '🚑', color: '#ffb020', dark: '#d97a00', floor: '#ffeccc',
     tag: 'Pure beautiful chaos', diff: 4, prop: 'iv', caseTime: 29 },
+  { id: 'mh', name: 'Mental Health', full: 'Inpatient Mental Health Unit', emoji: '🧠', color: '#2ec4b6', dark: '#13807a', floor: '#d7f5ef',
+    tag: 'Calm voices, steady minds', diff: 2, prop: 'calm', caseTime: 36 },
 ];
 
 export const DEPT: Record<string, Dept> = Object.fromEntries(DEPTS.map((d) => [d.id, d]));
