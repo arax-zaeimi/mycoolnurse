@@ -10,6 +10,7 @@ import { DEPTS, DEPT, COMING_SOON, UNIT_LABEL } from '../data/departments';
 import { save, persist, resetSave, levelInfo, isMet } from '../core/store';
 import { sfx, buzz } from '../core/fx';
 import { runShift, type ShiftResult } from '../game/shift';
+import { SAFETY_SOURCES } from '../game/round';
 import { runSmash } from '../game/smash';
 import { library, drug } from './library';
 import { standards, nclex } from './learn';
@@ -166,8 +167,38 @@ export function depts() {
       </div>
     </section>`);
     root.appendChild(view);
-    actions(view, { back: () => home(), dept: (t) => shift(t.dataset.id!) });
+    actions(view, {
+      back: () => home(),
+      dept: (t) => chooseMode(view, t.dataset.id!),
+    });
   });
+}
+
+/** Two ways to play a unit: the fast arcade shift, or the realistic walk-around round. */
+function chooseMode(host: HTMLElement, deptId: string) {
+  const d = DEPT[deptId];
+  const ov = el(`
+  <div class="overlay open mode-pick">
+    <div class="card pop">
+      <button class="close" data-a="x" aria-label="Close">✕</button>
+      <div class="intro-badge" style="--c:${d.color}">${d.emoji}</div>
+      <h2>${d.name}</h2>
+      <button class="mode-card" data-a="ward"><span>🩺</span><b>Ward round <em>3D</em></b><small>Walk the unit through the nurse's eyes: read the monitors, clean your hands, check wristbands, give the meds.</small></button>
+      <button class="mode-card" data-a="arcade"><span>⚡</span><b>Arcade shift</b><small>Tap the alarming beds and pick the right Med Buddy before chaos hits 100%.</small></button>
+    </div>
+  </div>`);
+  host.appendChild(ov);
+  actions(ov, { x: () => ov.remove(), ward: () => ward(deptId), arcade: () => shift(deptId) });
+}
+
+// ─────────────────────── WARD ROUND ───────────────────────
+export function ward(deptId: string) {
+  // The 3D ward is its own download, fetched the first time someone opens it.
+  void import('../game/ward').then(({ runWard }) => go((root) => runWard(root, DEPT[deptId], {
+    onDone: (r) => results(r),
+    onQuit: () => home(),
+    onRestart: () => ward(deptId),
+  })));
 }
 
 // ─────────────────────── SHIFT ───────────────────────
@@ -188,6 +219,14 @@ export function smash() {
 }
 
 // ─────────────────────── RESULTS ───────────────────────
+function wardNotes(notes: string[]) {
+  return `<div class="ward-notes">
+    <b>${notes.length ? 'Safety steps to work on' : '✅ Every safety step done'}</b>
+    ${notes.length ? `<ul>${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    <small>From ${SAFETY_SOURCES.map((x) => `<a href="${x.url}" target="_blank" rel="noopener">${esc(x.title)}</a>`).join(' and ')}.</small>
+  </div>`;
+}
+
 export function results(r: ShiftResult) {
   go((root) => {
     const scene = hs();
@@ -197,19 +236,20 @@ export function results(r: ShiftResult) {
     const before = levelInfo(save.xp - r.xp);
     const after = levelInfo(save.xp);
     const acc = Math.round((r.correct / Math.max(1, r.correct + r.wrong + r.missed)) * 100);
+    const isWard = r.mode === 'ward';
     const meds = new Map<string, boolean>();
     r.log.forEach((l) => meds.set(l.med, (meds.get(l.med) ?? true) && l.ok));
     const view = el(`
     <section class="screen results ${r.win ? 'win' : 'lose'}">
-      <div class="res-title"><small>${r.dept.emoji} ${r.dept.name} night shift</small><b>${r.win ? 'Shift complete!' : 'Code chaos!'}</b></div>
+      <div class="res-title"><small>${r.dept.emoji} ${r.dept.name} ${isWard ? 'ward round' : 'night shift'}</small><b>${isWard ? 'Round complete!' : r.win ? 'Shift complete!' : 'Code chaos!'}</b></div>
       <div class="stage-space pass"></div>
       <div class="res-card pop">
         <div class="res-stars">${[0, 1, 2].map((i) => `<span class="st" style="animation-delay:${0.3 + i * 0.25}s">${i < r.stars ? '★' : '☆'}</span>`).join('')}</div>
         <div class="big-score" data-n>0</div>
         <div class="stat-grid">
-          <div><b>${r.stabilized}/${r.target}</b><small>stabilized</small></div>
+          <div><b>${r.stabilized}/${r.target}</b><small>${isWard ? 'right meds' : 'stabilized'}</small></div>
           <div><b>${acc}%</b><small>accuracy</small></div>
-          <div><b>x${r.bestCombo}</b><small>best combo</small></div>
+          ${isWard ? `<div><b>${r.notes?.length ?? 0}</b><small>safety misses</small></div>` : `<div><b>x${r.bestCombo}</b><small>best combo</small></div>`}
           <div><b>${r.bonus}</b><small>safety checks</small></div>
         </div>
         <div class="xp-block">
@@ -218,6 +258,7 @@ export function results(r: ShiftResult) {
         </div>
         ${meds.size ? `<div class="met-title">Buddies on this shift</div>
         <div class="met">${[...meds].map(([id, ok]) => `<button class="met-chip ${ok ? 'ok' : 'miss'}" data-a="med" data-id="${id}" style="--c1:${MED[id].c1}">${MED[id].acc} ${MED[id].name} <i>${ok ? '✓' : '↺'}</i></button>`).join('')}</div>` : ''}
+        ${isWard ? wardNotes(r.notes ?? []) : ''}
         ${!r.win ? '<p class="tip">💡 Tip: tap the glowing coffee mug ☕ to freeze time when things get wild.</p>' : ''}
         <div class="row">
           <button class="btn teal" data-a="again">↻ Again</button>
@@ -242,7 +283,7 @@ export function results(r: ShiftResult) {
       if (r.stars === 3) setTimeout(() => confetti(view), 900);
     }
     actions(view, {
-      again: () => shift(r.dept.id),
+      again: () => (isWard ? ward(r.dept.id) : shift(r.dept.id)),
       home: () => home(),
       med: (t) => medDetail(view, t.dataset.id!, { force: true, back: home }),
     });

@@ -5,6 +5,7 @@ import '@fontsource/fredoka/700.css';
 import './styles/game.css';
 import './styles/learn.css';
 import './styles/academy.css';
+import './styles/ward.css';
 import { sfx } from './core/fx';
 import { home } from './ui/screens';
 import { completeSignIn } from './net/api';

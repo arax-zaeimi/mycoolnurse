@@ -7,11 +7,13 @@ export interface SceneCtl {
   resize(w: number, h: number): void;
   onTap?(ndc: THREE.Vector2): void;
   dispose?(): void;
+  /** Realistic scenes render with filmic tone mapping; the cartoon scenes don't. */
+  realistic?: { exposure: number };
 }
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+export const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -134,6 +136,8 @@ export function setScene(ctl: SceneCtl | null) {
   if (current === ctl) return;
   current?.dispose?.();
   current = ctl;
+  renderer.toneMapping = ctl?.realistic ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = ctl?.realistic?.exposure ?? 1;
   canvas.style.opacity = ctl ? '1' : '0';
   if (ctl) resize();
 }

@@ -22,6 +22,10 @@ export interface ShiftResult {
   target: number;
   xp: number;
   log: { med: string; ok: boolean }[];
+  /** 'ward' for a Ward Round (the walk-around mode); missing for the arcade shift. */
+  mode?: 'ward';
+  /** Ward Round: the safety steps that were missed. */
+  notes?: string[];
 }
 
 interface Slot {
