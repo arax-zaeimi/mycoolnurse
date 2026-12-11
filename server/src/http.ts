@@ -16,7 +16,11 @@ export interface Req {
 export interface Res { status: number; body: unknown; headers?: Record<string, string> }
 
 /** Everything a route needs from outside: storage, accounts and the AI engine (cited answers, and structured JSON). */
-export interface Deps { store: Store; users: Users; answer: AnswerFn; json: JsonFn }
+export interface Deps {
+  store: Store; users: Users; answer: AnswerFn; json: JsonFn;
+  /** Runs a case's AI job (routes/sim.ts runJob) in the background, after the reply. */
+  defer: (simId: string) => Promise<void>;
+}
 
 /** A route handler. `caller` is null for guests. */
 export type Handler = (req: Req, caller: Caller | null, deps: Deps, arg: string) => Promise<Res>;

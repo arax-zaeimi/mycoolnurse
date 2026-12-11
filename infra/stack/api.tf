@@ -56,6 +56,14 @@ resource "aws_iam_role_policy" "api" {
         ]
         Resource = aws_cognito_user_pool.main.arn
       },
+      {
+        # Slow AI work (writing and grading live cases) runs in a second, background
+        # invocation of this same function, so it isn't cut off at the web request's 30 s.
+        Sid      = "BackgroundJobs"
+        Effect   = "Allow"
+        Action   = "lambda:InvokeFunction"
+        Resource = aws_lambda_function.api.arn
+      },
     ]
   })
 }
@@ -69,7 +77,9 @@ resource "aws_lambda_function" "api" {
   filename         = data.archive_file.server.output_path
   source_code_hash = data.archive_file.server.output_base64sha256
   memory_size      = 512
-  timeout          = 29 # the HTTP API waits at most 30 seconds
+  # Web requests are still cut at 30 s by the HTTP API, and the code keeps its own AI calls
+  # inside that. The longer limit is for background jobs (live cases), which get 4 minutes.
+  timeout = 300
 
   environment {
     variables = {
@@ -131,4 +141,11 @@ resource "aws_lambda_permission" "api" {
   function_name = aws_lambda_function.api.function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.api.execution_arn}/*/*"
+}
+
+# A background job that fails has already saved its error for the app to show; running it
+# again would only bill the AI twice.
+resource "aws_lambda_function_event_invoke_config" "api" {
+  function_name          = aws_lambda_function.api.function_name
+  maximum_retry_attempts = 0
 }
