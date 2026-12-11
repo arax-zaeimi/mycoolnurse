@@ -7,6 +7,7 @@ import { FakeUsers } from '../src/users.js';
 import { clearSettingsCache } from '../src/settings.js';
 import { mockAnswer, mockJson } from '../src/ai/mock.js';
 import { completeJson } from '../src/ai/json.js';
+import { runJob } from '../src/routes/sim.js';
 import { adapt, trendOf, paceOf } from '../src/sim/levels.js';
 import { cleanStage, gradeFixed, shuffleQuestion, verifyCites, type Question } from '../src/sim/schema.js';
 
@@ -17,11 +18,18 @@ delete process.env.ANTHROPIC_API_KEY; delete process.env.OPENAI_API_KEY;
 globalThis.fetch = (async () => new Response('nope', { status: 404 })) as typeof fetch;
 
 let deps: Deps;
-beforeEach(() => { deps = { store: new MemoryStore(), users: new FakeUsers(), answer: mockAnswer, json: mockJson }; clearSettingsCache(); });
+// Background jobs run straight away here (in AWS they run in a second invocation).
+beforeEach(() => { deps = { store: new MemoryStore(), users: new FakeUsers(), answer: mockAnswer, json: mockJson, defer: (id) => runJob(deps, id) }; clearSettingsCache(); });
 const call = (path: string, body: unknown, auth?: string, ip = '1.1.1.1') => route({
   method: 'POST', path, query: {}, headers: auth ? { authorization: auth } : {}, body: JSON.stringify(body), ip,
 } as Req, deps);
 type Body = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+/** Calls a sim route and, if the AI work went to the background, polls for its result. */
+async function sim(path: string, body: Body, auth?: string) {
+  const r = await call(path, body, auth);
+  if ((r.body as Body).pending) return call('/sim/poll', { id: body.id ?? (r.body as Body).id, device: body.device }, auth);
+  return r;
+}
 
 test('level: right and fast climbs fastest, wrong drops, and it stays between 1 and 5', () => {
   assert.equal(adapt(2, 1, 'fast'), 2.5);
@@ -65,7 +73,7 @@ test('a stage with an unusable question is rejected, and made-up quotes are drop
 });
 
 test('a full case: plan, stages, answers, level changes and a debrief; the key never reaches the app before answering', async () => {
-  const s = await call('/sim/start', { unit: 'icu', focus: 'clinical', level: 3, device: 'd1' });
+  const s = await sim('/sim/start', { unit: 'icu', focus: 'clinical', level: 3, device: 'd1' });
   assert.equal(s.status, 200);
   const c = s.body as Body;
   assert.equal(c.tier, 'Competent');
@@ -74,7 +82,7 @@ test('a full case: plan, stages, answers, level changes and a debrief; the key n
 
   let done = false, rounds = 0;
   while (!done && rounds++ < 10) {
-    const n = (await call('/sim/next', { id: c.id, device: 'd1' })).body as Body;
+    const n = (await sim('/sim/next', { id: c.id, device: 'd1' })).body as Body;
     done = n.done;
     if (done) { assert.ok(n.stage.debrief.summary); assert.equal(n.summary.questions, 3); break; }
     assert.ok(!('correct' in n.stage.question) && !JSON.stringify(n).includes('why'));
@@ -92,33 +100,55 @@ test('a full case: plan, stages, answers, level changes and a debrief; the key n
 });
 
 test('a case belongs to the device or nurse that started it', async () => {
-  const c = (await call('/sim/start', { unit: 'er', device: 'd1' }, 'Dev sam')).body as Body;
+  const c = (await sim('/sim/start', { unit: 'er', device: 'd1' }, 'Dev sam')).body as Body;
   assert.equal((await call('/sim/next', { id: c.id, device: 'd1' })).status, 404);
   assert.equal((await call('/sim/next', { id: c.id }, 'Dev alex')).status, 404);
-  assert.equal((await call('/sim/next', { id: c.id }, 'Dev sam')).status, 200);
+  assert.equal((await sim('/sim/next', { id: c.id }, 'Dev sam')).status, 200);
 });
 
 test('start checks its input, standards cases need official regulator pages, and the admin can switch it off', async () => {
   assert.equal((await call('/sim/start', { unit: 'moon' })).status, 400);
   assert.equal((await call('/sim/start', { unit: 'icu', focus: 'standards', urls: ['https://evil.example/'] })).status, 400);
-  assert.equal((await call('/sim/start', { unit: 'icu', focus: 'standards', urls: ['https://www.cno.org/standards'] })).status, 200);
+  assert.equal((await sim('/sim/start', { unit: 'icu', focus: 'standards', urls: ['https://www.cno.org/standards'] })).status, 200);
   await route({ method: 'PUT', path: '/admin/settings', query: {}, headers: { authorization: 'Dev boss:admin' }, body: JSON.stringify({ simEnabled: false }), ip: '1' } as Req, deps);
   assert.equal(((await call('/sim/start', { unit: 'icu' })).body as Body).error, 'off');
 });
 
-test('with no AI key the simulation reports itself as off', async () => {
+test('with no AI key the job fails and the app is told the AI is off', async () => {
   deps.json = completeJson;
-  assert.equal(((await call('/sim/start', { unit: 'icu', device: 'd9' })).body as Body).error, 'off');
+  assert.equal(((await sim('/sim/start', { unit: 'icu', device: 'd9' })).body as Body).error, 'off');
+});
+
+test('a slow AI job: the app gets "pending" until it is done, then the result once', async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  let job: Promise<void> = Promise.resolve();
+  deps.defer = async (id) => { job = gate.then(() => runJob(deps, id)); };
+  const s = (await call('/sim/start', { unit: 'icu', device: 'd1' })).body as Body;
+  assert.equal(s.pending, true);
+  assert.equal(((await call('/sim/poll', { id: s.id, device: 'd1' })).body as Body).pending, true);
+  assert.equal(((await call('/sim/next', { id: s.id, device: 'd1' })).body as Body).pending, true);
+  release(); await job;
+  const c = (await call('/sim/poll', { id: s.id, device: 'd1' })).body as Body;
+  assert.equal(c.title, 'Quiet on the monitor');
+  assert.equal((await call('/sim/poll', { id: s.id, device: 'd1' })).status, 409);
+});
+
+test('a failed job reports why, so the admin can fix the engine', async () => {
+  deps.json = async () => { throw new Error('400 Unsupported parameter: reasoning.effort'); };
+  const r = await sim('/sim/start', { unit: 'icu', device: 'd1' });
+  assert.equal(r.status, 502);
+  assert.match(String((r.body as Body).detail), /reasoning.effort/);
 });
 
 test('free-text answers are graded by the AI against the rubric', async () => {
-  const c = (await call('/sim/start', { unit: 'icu', device: 'd1' })).body as Body;
-  await call('/sim/next', { id: c.id, device: 'd1' });
+  const c = (await sim('/sim/start', { unit: 'icu', device: 'd1' })).body as Body;
+  await sim('/sim/next', { id: c.id, device: 'd1' });
   // Turn the stored question into a written one, as the AI might.
-  const sim = (await deps.store.getSim<Body>(c.id))!;
-  Object.assign(sim.turns[0].stage.question, { type: 'free', options: [], correct: [], rubric: 'SBAR with MAP and lactate' });
-  await deps.store.putSim(c.id, sim, 60);
-  const a = (await call('/sim/answer', { id: c.id, device: 'd1', answer: { text: 'S: MAP 58 on norepi. B: ... R: please assess.' } })).body as Body;
+  const stored = (await deps.store.getSim<Body>(c.id))!;
+  Object.assign(stored.turns[0].stage.question, { type: 'free', options: [], correct: [], rubric: 'SBAR with MAP and lactate' });
+  await deps.store.putSim(c.id, stored, 60);
+  const a = (await sim('/sim/answer', { id: c.id, device: 'd1', answer: { text: 'S: MAP 58 on norepi. B: ... R: please assess.' } })).body as Body;
   assert.equal(a.score, 0.8);
   assert.match(a.feedback, /test grade/);
 });

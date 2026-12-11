@@ -76,11 +76,14 @@ export function runSim(root: HTMLElement, o: SimOpts) {
   const bedState = (stability: number) => scene.setStatus(BED, stability < 45 ? 'crisis' : stability >= 75 ? 'stable' : 'calm');
 
   function loading(msg: string) {
-    body.innerHTML = `<div class="sim-wait"><div class="spin"></div><b>${esc(msg)}</b><small>Nova is writing this case for your level. It takes a few seconds.</small></div>`;
+    body.innerHTML = `<div class="sim-wait"><div class="spin"></div><b>${esc(msg)}</b><small>Nova is writing this case for your level. Expert cases on a large model can take a minute or two.</small><small class="sim-secs"></small></div>`;
+    const t0 = Date.now(), el = body.querySelector<HTMLElement>('.sim-secs')!;
+    const tick = setInterval(() => { if (!el.isConnected) return clearInterval(tick); const s = Math.round((Date.now() - t0) / 1000); if (s >= 5) el.textContent = `${s} s`; }, 1000);
   }
   function failed(e: unknown, retry: () => void) {
     const code = e instanceof SimError ? e.code : 'network';
     body.innerHTML = `<div class="sim-wait"><div class="big-ic">⚠️</div><b>${esc(SIM_ERRORS[code] || 'Something went wrong.')}</b>
+      ${e instanceof SimError && e.detail ? `<small class="sim-detail">${esc(e.detail)}</small>` : ''}
       <div class="row"><button class="btn teal" data-a="retry">Try again</button><button class="btn violet" data-a="exit">Leave</button></div></div>`;
     retryFn = retry;
   }

@@ -18,6 +18,8 @@ export interface JsonAsk {
   docs: JsonDoc[];
   /** The case so far and what to write next. */
   prompt: string;
+  /** How long to wait for the reply. Background jobs can wait minutes; a web request can't. */
+  timeoutMs?: number;
 }
 
 export interface JsonResult { data: unknown; usage: { input: number; output: number }; provider: string; model: string; ms: number }
@@ -34,7 +36,8 @@ function explain(e: unknown, provider: string): AiError {
 }
 
 async function claudeJson(key: string, e: EngineChoice, a: JsonAsk) {
-  const client = new Anthropic({ apiKey: key, timeout: AI_TIMEOUT_MS, maxRetries: 1 });
+  // No retries: a retry after a long wait would outlive the request or the job.
+  const client = new Anthropic({ apiKey: key, timeout: a.timeoutMs ?? AI_TIMEOUT_MS, maxRetries: 0 });
   const docs = a.docs.length ? a.docs.map(docBlock).join('\n\n') : '(no official documents for this case)';
   const msg = await client.messages.create({
     model: e.model,
@@ -62,7 +65,7 @@ async function claudeJson(key: string, e: EngineChoice, a: JsonAsk) {
 }
 
 async function openaiJson(key: string, e: EngineChoice, a: JsonAsk) {
-  const client = new OpenAI({ apiKey: key, timeout: AI_TIMEOUT_MS, maxRetries: 1 });
+  const client = new OpenAI({ apiKey: key, timeout: a.timeoutMs ?? AI_TIMEOUT_MS, maxRetries: 0 });
   const res = await client.responses.create({
     model: e.model,
     instructions: a.system,

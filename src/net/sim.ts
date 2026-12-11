@@ -29,14 +29,34 @@ export interface SimAnswer {
 }
 export type AnswerIn = { choice?: number; choices?: number[]; order?: number[]; value?: number; text?: string };
 
-export class SimError extends Error { constructor(public code: string) { super(code); } }
+/** `detail` is the AI engine's own error message, shown small so an admin can act on it. */
+export class SimError extends Error { constructor(public code: string, public detail?: string) { super(code); } }
 
-async function call<T>(path: string, body: Record<string, unknown>): Promise<T> {
+const POLL_MS = 2000;
+const WAIT_MAX_MS = 6 * 60_000; // the server gives an AI job up to 5 minutes
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function post<T>(path: string, body: Record<string, unknown>): Promise<T> {
   try {
     return await api<T>(path, { method: 'POST', body: { ...body, device: deviceId() }, timeout: 45000 });
   } catch (e) {
-    throw new SimError(e instanceof ApiError ? e.code : 'network');
+    throw e instanceof ApiError ? new SimError(e.code, e.detail) : new SimError('network');
   }
+}
+
+/** Slow AI work runs in the background on the server: it answers `pending`, and the app checks back. */
+async function call<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  let r = await post<T | { pending: true; id?: string }>(path, body);
+  const id = (body.id as string | undefined) ?? (r as { id?: string }).id;
+  const until = Date.now() + WAIT_MAX_MS;
+  while ((r as { pending?: boolean }).pending) {
+    if (Date.now() > until) throw new SimError('ai_error', 'The AI took too long.');
+    await wait(POLL_MS);
+    try { r = await post<T | { pending: true }>('/sim/poll', { id }); }
+    catch (e) { if ((e as SimError).code !== 'network') throw e; } // a dropped poll: keep waiting
+  }
+  return r as T;
 }
 
 export const startCase = (o: { unit: string; focus: Focus; level: number; province?: string; urls?: string[]; avoid?: string[] }) => call<SimCase>('/sim/start', o);
@@ -48,6 +68,7 @@ export const SIM_ERRORS: Record<string, string> = {
   off: 'Live cases are switched off on the server right now.',
   ai_unavailable: 'The AI engine isn\'t available right now (its key was rejected). Tell your admin.',
   ai_error: 'The AI couldn\'t write this step. Try again.',
+  nothing_pending: 'This step got lost on the way. Try again.',
   rate_limited: 'That\'s a lot of cases in one minute. Take a breath and try again.',
   daily_limit: 'You\'ve reached today\'s case limit. Back tomorrow!',
   guest_daily_limit: 'Guests get a few cases a day. Sign in (Settings) for more.',

@@ -25,7 +25,7 @@ globalThis.fetch = (async (url: string) => {
 const VENT = 'https://www.nhlbi.nih.gov/health/ventilator/risks';
 let deps: Deps;
 // Real engine by default: with no keys set it fails with "no key", which the app shows as "off".
-beforeEach(() => { deps = { store: new MemoryStore(), users: new FakeUsers(), answer, json: completeJson }; clearSettingsCache(); });
+beforeEach(() => { deps = { store: new MemoryStore(), users: new FakeUsers(), answer, json: completeJson, defer: async () => {} }; clearSettingsCache(); });
 const call = (method: string, path: string, body?: unknown, auth?: string, ip = '1.1.1.1') => route({
   method, path, query: Object.fromEntries(new URL('http://x' + path).searchParams), headers: auth ? { authorization: auth } : {},
   body: body === undefined ? null : JSON.stringify(body), ip,

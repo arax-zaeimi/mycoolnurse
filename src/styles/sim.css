@@ -162,3 +162,4 @@
 .lv-set { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .07); }
 .lv-set span { display: flex; flex-direction: column; font-size: 13px; color: var(--dim); }
 .lv-set b { color: #fff; font-size: 15px; }
+.sim-wait .sim-detail { font-family: ui-monospace, monospace; font-size: 12px; max-width: 520px; overflow-wrap: anywhere; opacity: .8; }

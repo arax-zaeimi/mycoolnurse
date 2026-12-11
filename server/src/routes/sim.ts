@@ -1,11 +1,17 @@
 // /sim/*: AI-written clinical cases that change with the nurse's answers.
 //
-//   POST /sim/start   plans a new case and returns the patient and the handover
-//   POST /sim/next    writes the next stage (or the debrief) from the answers so far
+//   POST /sim/start   starts planning a new case
+//   POST /sim/next    starts writing the next stage (or the debrief) from the answers so far
 //   POST /sim/answer  grades the current question and moves the difficulty level
+//   POST /sim/poll    the result of whatever the AI is working on for this case
 //
-// The case lives on the server (see store.ts), with its answer keys. Grading of every
-// fixed-answer question is done here, in code; the AI only grades written answers.
+// The AI can take longer than one web request may last (API Gateway stops at 30 s, and a
+// reasoning model planning an expert case can take a minute). So the AI work runs as a
+// background job (deps.defer: in AWS, the same function invoked asynchronously): start,
+// next and written answers reply { pending: true } at once, and the app polls until the
+// job is ready. Fixed-answer questions are graded here, in code, at once.
+//
+// The case lives on the server (see store.ts), with its answer keys.
 import { randomUUID } from 'node:crypto';
 import { ok, err, parse, day, type Handler, type Req, type Res, type Deps } from '../http.js';
 import type { Caller } from '../auth.js';
@@ -24,6 +30,10 @@ import {
 const TTL_SEC = 6 * 3600;
 const LABEL_CHARS = 14000; // per drug: keeps a case's documents to a few thousand tokens each
 const PAGE_CHARS = 12000;
+/** How long a background AI call may take. The function's own limit (infra) is 5 minutes. */
+export const JOB_AI_TIMEOUT_MS = 240_000;
+/** A job "running" for longer than this died with its function: report it as failed. */
+const JOB_STALE_MS = 300_000;
 
 interface Turn {
   stage: Stage;
@@ -31,21 +41,26 @@ interface Turn {
   evidence: { title: string; url: string; quote: string }[];
   answer?: string; score?: number; seconds?: number; pace?: Pace;
 }
+type JobKind = 'plan' | 'stage' | 'grade';
+interface Job {
+  kind: JobKind; state: 'running' | 'ready' | 'error'; startedAt: number;
+  avoid?: string[];
+  /** grade: the written answer, and when it was sent (answer time stops then, not after grading). */
+  text?: string; submittedAt?: number;
+  result?: unknown; error?: string; detail?: string;
+}
 interface Sim {
   id: string; owner: string; unit: string; focus: Focus; province?: string; urls: string[];
-  level: number; startLevel: number; points: number; plan: Plan; turns: Turn[]; done: boolean; createdAt: string;
+  level: number; startLevel: number; points: number; plan: Plan | null; turns: Turn[]; done: boolean; createdAt: string;
+  job: Job | null;
 }
 
 const AI_ERRORS = { no_key: 'off', key_rejected: 'ai_unavailable', failed: 'ai_error' } as const;
-function aiFailed(e: unknown): Res {
-  const code = e instanceof AiError ? e.code : 'failed';
-  console.error('sim ai failed:', code, (e as Error).message);
-  return err(502, AI_ERRORS[code]);
-}
+const PENDING = ok({ pending: true });
 
 const ownerOf = (caller: Caller | null, device: unknown) => (caller ? `u:${caller.sub}` : `d:${typeof device === 'string' ? device.slice(0, 64) : ''}`);
 
-/** Every AI call counts: per minute per nurse/device and per IP, and per day. */
+/** Every AI job counts: per minute per nurse/device and per IP, and per day. Polls don't. */
 async function limited(req: Req, caller: Caller | null, owner: string, s: Settings, store: Deps['store']): Promise<Res | null> {
   const minute = Math.floor(Date.now() / 60000);
   const who = caller ? owner : `${owner}:${req.ip}`;
@@ -71,102 +86,52 @@ async function load(store: Deps['store'], id: unknown, owner: string): Promise<S
   if (!sim || sim.owner !== owner) return err(404, 'case_gone');
   return sim;
 }
+const isSim = (x: Sim | Res): x is Sim => 'owner' in x;
 
-// The API gives up after 30 s and the AI may take 25: a slow site is skipped for this stage
-// (pages are cached once read, so the next stage usually has it).
-const DOC_WAIT_MS = 4000;
+/** Records a job and hands it to the background. */
+async function launch(deps: Deps, sim: Sim, job: Omit<Job, 'state' | 'startedAt'>) {
+  sim.job = { ...job, state: 'running', startedAt: Date.now() };
+  await deps.store.putSim(sim.id, sim, TTL_SEC);
+  await deps.defer(sim.id);
+}
+
+/** What the app gets for a case's job: still pending, the result, or why it failed. The result is handed over once. */
+async function jobReply(store: Deps['store'], sim: Sim): Promise<Res | null> {
+  const j = sim.job;
+  if (!j) return null;
+  if (j.state === 'running' && Date.now() - j.startedAt < JOB_STALE_MS) return PENDING;
+  sim.job = null;
+  // The answer clock starts now, when the app gets the stage, not when the AI finished it.
+  const last = sim.turns[sim.turns.length - 1];
+  if (j.state === 'ready' && j.kind === 'stage' && last) last.servedAt = Date.now();
+  await store.putSim(sim.id, sim, TTL_SEC);
+  if (j.state === 'ready') return ok(j.result);
+  return err(502, j.error || 'ai_error', j.detail ? { detail: j.detail } : {});
+}
+
+// A slow site is skipped for this stage (pages are cached once read, so the next stage usually has it).
+const DOC_WAIT_MS = 8000;
 const inTime = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), DOC_WAIT_MS))]);
 
 /** The official documents for a case: regulator pages, then drug labels, then procedure pages. */
-async function docsFor(sim: Sim): Promise<Doc[]> {
+async function docsFor(sim: Sim, plan: Plan): Promise<Doc[]> {
   const cut = (d: Doc | null, n: number) => (d ? { ...d, text: d.text.slice(0, n) } : null);
   const all = await Promise.all([
     ...sim.urls.map((u) => inTime(fetchPage(u).then((d) => cut(d, PAGE_CHARS)))),
-    ...sim.plan.drugs.map((g) => inTime(fetchLabel(g).then((d) => cut(d, LABEL_CHARS)))),
-    ...sim.plan.procedures.flatMap((p) => (PROCEDURES[p] ? [inTime(fetchPage(PROCEDURES[p].url).then((d) => cut(d && { ...d, title: `${PROCEDURES[p].title} (Clinical Procedures for Safer Patient Care, BCcampus, CC BY 4.0)` }, PAGE_CHARS)))] : [])),
+    ...plan.drugs.map((g) => inTime(fetchLabel(g).then((d) => cut(d, LABEL_CHARS)))),
+    ...plan.procedures.flatMap((p) => (PROCEDURES[p] ? [inTime(fetchPage(PROCEDURES[p].url).then((d) => cut(d && { ...d, title: `${PROCEDURES[p].title} (Clinical Procedures for Safer Patient Care, BCcampus, CC BY 4.0)` }, PAGE_CHARS)))] : [])),
   ]);
   return all.filter((d): d is Doc => !!d);
 }
 
-function caseView(sim: Sim) {
-  const p = sim.plan.patient;
+function caseView(sim: Sim, plan: Plan) {
+  const p = plan.patient;
   return {
-    id: sim.id, title: sim.plan.title, setting: sim.plan.setting, handover: sim.plan.handover,
+    id: sim.id, title: plan.title, setting: plan.setting, handover: plan.handover,
     patient: { name: p.name, age: p.age, sex: p.sex, weightKg: p.weight_kg, allergies: p.allergies, codeStatus: p.code_status, background: p.background },
-    planned: sim.plan.stages_planned, level: sim.level, tier: tierOf(sim.level).name,
+    planned: plan.stages_planned, level: sim.level, tier: tierOf(sim.level).name,
   };
 }
-
-export const start: Handler = async (req, caller, { store, json }) => {
-  const { s, b, owner } = await ready(req, caller, store);
-  if (!s.simEnabled) return err(503, 'off');
-  const unit = unitById(String(b.unit || ''));
-  const focus = String(b.focus || 'clinical') as Focus;
-  if (!unit || !(focus in FOCUS)) return err(400, 'invalid', { detail: 'unit or focus' });
-  const urls = (Array.isArray(b.urls) ? b.urls : []).filter((u): u is string => typeof u === 'string' && isOfficialUrl(u)).slice(0, 3);
-  if (focus === 'standards' && !urls.length) return err(400, 'invalid', { detail: 'a standards case needs the regulator pages' });
-  const province = typeof b.province === 'string' ? b.province.slice(0, 40) : undefined;
-  const avoid = (Array.isArray(b.avoid) ? b.avoid : []).filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 80)).slice(0, 6);
-  const level = clampLevel(Number(b.level) || 2);
-  const stop = await limited(req, caller, owner, s, store);
-  if (stop) return stop;
-
-  try {
-    const r = await json(await getKeys(), simEngineOf(s), {
-      name: 'sim_plan', schema: PLAN_SCHEMA, system: SIM_SYSTEM, docs: [], prompt: planPrompt({ unit, focus, level, province, avoid }),
-    });
-    await store.addUsage(day(), r.provider, r.model, r.usage.input, r.usage.output);
-    const plan = cleanPlan(r.data);
-    if (!plan) return err(502, 'ai_error');
-    if (focus === 'ngn') plan.stages_planned = 6;
-    const sim: Sim = {
-      id: randomUUID(), owner, unit: unit.id, focus, province, urls, level, startLevel: level, points: 0,
-      plan, turns: [], done: false, createdAt: new Date().toISOString(),
-    };
-    await store.putSim(sim.id, sim, TTL_SEC);
-    return ok(caseView(sim));
-  } catch (e) { return aiFailed(e); }
-};
-
-export const next: Handler = async (req, caller, { store, json }) => {
-  const { s, b, owner } = await ready(req, caller, store);
-  const sim = await load(store, b.id, owner);
-  if (!('plan' in sim)) return sim;
-  if (sim.done) return err(409, 'case_over');
-  const last = sim.turns[sim.turns.length - 1];
-  // Asked again before answering (a reload, a lost reply): the same stage, not a new one.
-  if (last?.stage.question && last.answer === undefined) return ok({ stage: publicStage(last.stage), n: sim.turns.length, planned: sim.plan.stages_planned, level: sim.level, done: false });
-  if (!s.simEnabled) return err(503, 'off');
-  const stop = await limited(req, caller, owner, s, store);
-  if (stop) return stop;
-
-  const unit = unitById(sim.unit)!;
-  const docs = await docsFor(sim);
-  const answered = sim.turns.filter((t) => t.score !== undefined).map((t) => ({ score: t.score!, pace: t.pace || 'steady' as Pace }));
-  const mustEnd = answered.length >= sim.plan.stages_planned;
-  try {
-    const r = await json(await getKeys(), simEngineOf(s), {
-      name: 'sim_stage', schema: STAGE_SCHEMA, system: SIM_SYSTEM, docs,
-      prompt: stagePrompt({ unit, focus: sim.focus, plan: sim.plan, level: sim.level, trend: trendOf(answered), turns: sim.turns, mustEnd }),
-    });
-    await store.addUsage(day(), r.provider, r.model, r.usage.input, r.usage.output);
-    const stage = cleanStage(r.data);
-    if (!stage) return err(502, 'ai_error');
-    // A case ends with a debrief: past the planned points a question is dropped,
-    // and a debrief arriving early ends the case there.
-    if (mustEnd && stage.debrief) stage.question = null;
-    if (stage.question) stage.question = { ...shuffleQuestion(stage.question), expected_seconds: expectedSeconds(stage.question.expected_seconds) };
-    if (stage.question) stage.debrief = null;
-    const evidence = verifyCites(stage.question?.evidence || stage.debrief?.evidence || [], docs);
-    sim.turns.push({ stage, servedAt: Date.now(), evidence });
-    sim.done = !stage.question;
-    await store.putSim(sim.id, sim, TTL_SEC);
-    return ok({
-      stage: publicStage(stage), n: sim.turns.length, planned: sim.plan.stages_planned, level: sim.level, done: sim.done,
-      ...(sim.done ? { evidence, summary: summaryOf(sim) } : {}),
-    });
-  } catch (e) { return aiFailed(e); }
-};
 
 function summaryOf(sim: Sim) {
   const scored = sim.turns.filter((t) => t.score !== undefined);
@@ -178,45 +143,154 @@ function summaryOf(sim: Sim) {
   };
 }
 
-export const answer: Handler = async (req, caller, { store, json }) => {
-  const { s, b, owner } = await ready(req, caller, store);
-  const sim = await load(store, b.id, owner);
-  if (!('plan' in sim)) return sim;
-  const turn = sim.turns[sim.turns.length - 1];
-  const q = turn?.stage.question;
-  if (!q || turn.answer !== undefined) return err(409, 'nothing_to_answer');
-  const a = (b.answer || {}) as AnswerIn;
-
-  let score: number, feedback = '', missed: string[] = [];
-  if (q.type === 'free') {
-    const text = typeof a.text === 'string' ? a.text.trim().slice(0, 1200) : '';
-    if (text.length < 3) return err(400, 'empty');
-    const stop = await limited(req, caller, owner, s, store);
-    if (stop) return stop;
-    try {
-      const r = await json(await getKeys(), { ...simEngineOf(s), maxTokens: 2000 }, { name: 'sim_grade', schema: GRADE_SCHEMA, system: SIM_SYSTEM, docs: [], prompt: gradePrompt({ stage: turn.stage, text }) });
-      await store.addUsage(day(), r.provider, r.model, r.usage.input, r.usage.output);
-      ({ score, feedback, missed } = cleanGrade(r.data));
-    } catch (e) { return aiFailed(e); }
-    a.text = text;
-  } else {
-    score = gradeFixed(q, a);
-  }
-
+/** Scores an answer, moves the level, and returns what the app shows after answering. */
+function settle(sim: Sim, turn: Turn, a: AnswerIn, score: number, submittedAt: number, extra: { feedback?: string; missed?: string[] } = {}) {
+  const q = turn.stage.question!;
   // Time on the question, measured here (less a little for the network); the app can't change it.
-  const seconds = Math.max(1, (Date.now() - turn.servedAt) / 1000 - 1.5);
+  const seconds = Math.max(1, (submittedAt - turn.servedAt) / 1000 - 1.5);
   const pace = paceOf(seconds, q.expected_seconds);
   const before = sim.level;
   sim.level = adapt(sim.level, score, pace);
   const points = pointsFor(score, before, pace);
   sim.points += points;
   Object.assign(turn, { answer: describeAnswer(q, a), score, seconds, pace });
-  await store.putSim(sim.id, sim, TTL_SEC);
-
-  return ok({
+  return {
     score, points, pace, seconds: Math.round(seconds), expectedSeconds: q.expected_seconds,
     levelBefore: before, level: sim.level, tier: tierOf(sim.level).name,
     correct: q.correct, calc: q.calc, rubric: q.type === 'free' ? q.rubric : undefined,
-    whys: q.options.map((o) => o.why), teaching: q.teaching, feedback, missed, evidence: turn.evidence,
-  });
+    whys: q.options.map((o) => o.why), teaching: q.teaching, feedback: extra.feedback || '', missed: extra.missed || [], evidence: turn.evidence,
+  };
+}
+
+// ── Routes ──
+
+export const start: Handler = async (req, caller, deps) => {
+  const { s, b, owner } = await ready(req, caller, deps.store);
+  if (!s.simEnabled) return err(503, 'off');
+  const unit = unitById(String(b.unit || ''));
+  const focus = String(b.focus || 'clinical') as Focus;
+  if (!unit || !(focus in FOCUS)) return err(400, 'invalid', { detail: 'unit or focus' });
+  const urls = (Array.isArray(b.urls) ? b.urls : []).filter((u): u is string => typeof u === 'string' && isOfficialUrl(u)).slice(0, 3);
+  if (focus === 'standards' && !urls.length) return err(400, 'invalid', { detail: 'a standards case needs the regulator pages' });
+  const province = typeof b.province === 'string' ? b.province.slice(0, 40) : undefined;
+  const avoid = (Array.isArray(b.avoid) ? b.avoid : []).filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 80)).slice(0, 6);
+  const level = clampLevel(Number(b.level) || 2);
+  const stop = await limited(req, caller, owner, s, deps.store);
+  if (stop) return stop;
+  const sim: Sim = {
+    id: randomUUID(), owner, unit: unit.id, focus, province, urls, level, startLevel: level, points: 0,
+    plan: null, turns: [], done: false, createdAt: new Date().toISOString(), job: null,
+  };
+  await launch(deps, sim, { kind: 'plan', avoid });
+  return ok({ id: sim.id, pending: true });
 };
+
+export const next: Handler = async (req, caller, deps) => {
+  const { s, b, owner } = await ready(req, caller, deps.store);
+  const sim = await load(deps.store, b.id, owner);
+  if (!isSim(sim)) return sim;
+  const busy = await jobReply(deps.store, sim);
+  if (busy) return busy;
+  if (!sim.plan) return err(409, 'not_planned');
+  if (sim.done) return err(409, 'case_over');
+  const last = sim.turns[sim.turns.length - 1];
+  // Asked again before answering (a reload, a lost reply): the same stage, not a new one.
+  if (last?.stage.question && last.answer === undefined) return ok({ stage: publicStage(last.stage), n: sim.turns.length, planned: sim.plan.stages_planned, level: sim.level, done: false });
+  if (!s.simEnabled) return err(503, 'off');
+  const stop = await limited(req, caller, owner, s, deps.store);
+  if (stop) return stop;
+  await launch(deps, sim, { kind: 'stage' });
+  return PENDING;
+};
+
+export const answer: Handler = async (req, caller, deps) => {
+  const { s, b, owner } = await ready(req, caller, deps.store);
+  const sim = await load(deps.store, b.id, owner);
+  if (!isSim(sim)) return sim;
+  if (sim.job?.state === 'running') return PENDING;
+  const turn = sim.turns[sim.turns.length - 1];
+  const q = turn?.stage.question;
+  if (!q || turn.answer !== undefined) return err(409, 'nothing_to_answer');
+  const a = (b.answer || {}) as AnswerIn;
+
+  if (q.type === 'free') {
+    const text = typeof a.text === 'string' ? a.text.trim().slice(0, 1200) : '';
+    if (text.length < 3) return err(400, 'empty');
+    const stop = await limited(req, caller, owner, s, deps.store);
+    if (stop) return stop;
+    await launch(deps, sim, { kind: 'grade', text, submittedAt: Date.now() });
+    return PENDING;
+  }
+  const result = settle(sim, turn, a, gradeFixed(q, a), Date.now());
+  await deps.store.putSim(sim.id, sim, TTL_SEC);
+  return ok(result);
+};
+
+export const poll: Handler = async (req, caller, deps) => {
+  const { b, owner } = await ready(req, caller, deps.store);
+  const sim = await load(deps.store, b.id, owner);
+  if (!isSim(sim)) return sim;
+  return (await jobReply(deps.store, sim)) || err(409, 'nothing_pending');
+};
+
+// ── The background job ──
+
+/** Does the AI work a case is waiting for, and records the result (or the error) on the case. */
+export async function runJob(deps: Deps, id: string): Promise<void> {
+  const sim = await deps.store.getSim<Sim>(id);
+  const job = sim?.job;
+  if (!sim || !job || job.state !== 'running') return;
+  try {
+    const s = await getSettings(deps.store);
+    const engine = simEngineOf(s);
+    const keys = await getKeys();
+    const unit = unitById(sim.unit)!;
+    const call = async (name: string, schema: Record<string, unknown>, prompt: string, docs: Doc[] = [], maxTokens = engine.maxTokens) => {
+      const r = await deps.json(keys, { ...engine, maxTokens }, { name, schema, system: SIM_SYSTEM, docs, prompt, timeoutMs: JOB_AI_TIMEOUT_MS });
+      await deps.store.addUsage(day(), r.provider, r.model, r.usage.input, r.usage.output);
+      return r.data;
+    };
+
+    if (job.kind === 'plan') {
+      const plan = cleanPlan(await call('sim_plan', PLAN_SCHEMA, planPrompt({ unit, focus: sim.focus, level: sim.level, province: sim.province, avoid: job.avoid || [] })));
+      if (!plan) throw new AiError('failed', 'the plan came back incomplete');
+      if (sim.focus === 'ngn') plan.stages_planned = 6;
+      sim.plan = plan;
+      job.result = caseView(sim, plan);
+    } else if (job.kind === 'stage') {
+      const plan = sim.plan!;
+      const docs = await docsFor(sim, plan);
+      const answered = sim.turns.filter((t) => t.score !== undefined).map((t) => ({ score: t.score!, pace: t.pace || 'steady' as Pace }));
+      const mustEnd = answered.length >= plan.stages_planned;
+      const stage = cleanStage(await call('sim_stage', STAGE_SCHEMA, stagePrompt({ unit, focus: sim.focus, plan, level: sim.level, trend: trendOf(answered), turns: sim.turns, mustEnd }), docs));
+      if (!stage) throw new AiError('failed', 'the stage came back incomplete');
+      // A case ends with a debrief: past the planned points a question is dropped,
+      // and a debrief arriving early ends the case there.
+      if (mustEnd && stage.debrief) stage.question = null;
+      if (stage.question) stage.question = { ...shuffleQuestion(stage.question), expected_seconds: expectedSeconds(stage.question.expected_seconds) };
+      if (stage.question) stage.debrief = null;
+      const evidence = verifyCites(stage.question?.evidence || stage.debrief?.evidence || [], docs);
+      // The answer clock starts when the nurse can see the stage, not when it was asked for.
+      sim.turns.push({ stage, servedAt: Number.MAX_SAFE_INTEGER, evidence });
+      sim.done = !stage.question;
+      job.result = {
+        stage: publicStage(stage), n: sim.turns.length, planned: plan.stages_planned, level: sim.level, done: sim.done,
+        ...(sim.done ? { evidence, summary: summaryOf(sim) } : {}),
+      };
+    } else {
+      const turn = sim.turns[sim.turns.length - 1];
+      const g = cleanGrade(await call('sim_grade', GRADE_SCHEMA, gradePrompt({ stage: turn.stage, text: job.text || '' }), [], Math.min(engine.maxTokens, 4000)));
+      job.result = settle(sim, turn, { text: job.text }, g.score, job.submittedAt || Date.now(), g);
+    }
+    job.state = 'ready';
+  } catch (e) {
+    const code = e instanceof AiError ? e.code : 'failed';
+    console.error('sim job failed:', job.kind, code, (e as Error).message);
+    job.state = 'error';
+    job.error = AI_ERRORS[code];
+    // The engine's own message helps an admin fix the settings. Not for key problems: those
+    // messages can echo part of the key, and players don't need them.
+    if (code === 'failed') job.detail = String((e as Error).message || '').replace(/sk-[\w*-]+/g, 'sk-…').slice(0, 300);
+  }
+  await deps.store.putSim(sim.id, sim, TTL_SEC);
+}
