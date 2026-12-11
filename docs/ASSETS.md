@@ -10,6 +10,8 @@ The Ward Round (pick a unit, then **Ward round 3D**) is built from procedural 3D
 | `models/` | `nurse.glb` | The nurse you see in the over-the-shoulder view (plays clips named `walk` and `idle` if it has them) |
 | `models/` | `bed.glb`, `patient.glb`, `monitor.glb`, `ivpole.glb`, `ventilator.glb`, `dialysis.glb`, `cabinet.glb`, `recliner.glb` | The equipment and the patient |
 
+**In the game now:** all seven textures and the fourteen patient portraits (December 2026), resized for phones: textures at 1024 px, portraits at 256 px, about 1 MB in all. **Still needed:** every `.glb` model. The ward uses its built-in props until they arrive. Resize new art the same way before committing it, because the whole folder ships to phones.
+
 `.png` and `.webp` work too. Any scale works: each model is resized to its real-world size and stood on the floor.
 
 **Model orientation:** Y is up. The front faces +Z (toward you). A bed's or patient's head points to -Z.
