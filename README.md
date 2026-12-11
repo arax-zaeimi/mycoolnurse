@@ -1,6 +1,6 @@
 # MyCoolNurse ✚
 
-A fun 3D shift-survival game for nurses. Pick a unit, survive the chaos, and learn medications by playing.
+A 3D clinical-judgment game for nurses, from students to expert critical-care nurses. Pick a unit and work a shift of AI-written patients who change with every decision you make, at a difficulty that adapts to you.
 
 ## Play it
 
@@ -12,26 +12,46 @@ npm run dev          # opens on http://localhost:5173 and prints a Network URL
 Open the **Network URL** on your phone (same Wi‑Fi) to play it on Android or iPhone.
 Production build: `npm run build` → `dist/`.
 
-The game plays fully without the server. The server adds Ask Nova, nurse accounts with saved progress, and the admin dashboard (see [The server](#the-server)).
+Shifts, NCLEX case studies and standards cases are written live by the AI on the server, so they need it (locally: `MOCK_LLM=1` gives a canned case, see [Running it locally](#running-it-locally)). The Drug Library, Academy, Med Squad and Suffix Smash work without it. The server also adds Ask Nova, nurse accounts with saved progress, and the admin dashboard (see [The server](#the-server)).
 
 ## The game
 
 | Screen | What happens |
 | --- | --- |
 | **Home** | Nova, the mascot (tap her!), your level/XP, *Tonight's buddy*, the three game modes and the learning hub. |
-| **Pick your unit** | ICU · CCU · Hemodialysis · ER · Mental Health (Peds, L&D, Med‑Surg, OR are teased as *coming soon*). |
-| **Shift** | A 3D ward with 6 beds, live ECG monitors and unit-specific equipment. Beds start alarming; tap one, read the case and vitals, and pick the right **Med Buddy**. Stabilize 10 patients before the **CHAOS** meter hits 100%. |
+| **Pick your unit** | ICU · CCU · ER · Hemodialysis · Mental Health · Med‑Surg · L&D · Pediatrics · OR/PACU · Oncology, and a focus: *Clinical judgment* or *Pharmacology & calcs*. |
+| **Shift (live cases)** | No prebuilt cases: the AI writes each patient live. You get a handover (SBAR), then several decision points, each with new vitals, labs, ABGs, rhythms, orders or MAR entries and a question: single best answer, select all that apply, priority ordering, a dose or infusion calculation, or a written answer such as an SBAR call (graded by the AI against a rubric). The patient improves or deteriorates from what you chose. After each answer: what was right and why for every option, the take-away, and the exact lines from the official sources behind it. The case ends with a debrief (outcome, what was going on, strengths, gaps, clinical pearls). See [Live cases](#live-cases). |
 | **Suffix Smash** | 45-second arcade round: a drug name drops in, and you smash its family (‑olol, ‑pril, ‑sartan, ‑prazole…). |
-| **Med Squad** | Your collection: every buddy you've met, with a full profile and mastery stars. Each profile links to the drug's official label. |
+| **Med Squad** | Quick-reference cards for 39 medications, each linking to the drug's official label. |
 | **Drug Library** | Every human drug marketed in Canada (1,841 ingredient sets from 11,515 Health Canada products), searchable by name, brand or class. 212 of them have in-depth pages built ahead of time, with filters for unit, ISMP high-alert and boxed warnings: the official label, Canadian products and DINs, label-sourced interactions and sources. Every other drug opens a live page from the official databases. |
 | **Unit Academy** | For nurses moving to a new unit, starting with **ICU** and **Cardiology/CCU**. Each unit has lessons (cards, nursing-priority questions, put-the-steps-in-order drills and sort-it games), a *Class match* game built from the FDA drug classes of the unit's drugs, and a timed *First shift* challenge with 3 lives. Every lesson step links to the official page it was written from. |
 | **Ask Nova** | An AI tutor button on Academy lessons and drug pages. It answers only from the official pages and labels behind what's on screen, with quotes. It runs on the MyCoolNurse server, which holds the AI keys; the admin picks Claude or OpenAI and the model. Off when there is no server. |
 | **Live search** | If the library doesn't have a drug, the app looks it up live in official databases (RxNorm, the FDA label, Health Canada's DPD and MedlinePlus) and shows the result on the same page. |
 | **Interaction checker** | Pick any two drugs. It reads both FDA labels live and quotes every sentence where one names the other or its class, tagged by the label's own wording (contraindicated, avoid, serious, monitor). |
-| **Standards** | Medication standards from every Canadian nursing regulator (CNO, OIIQ, BCCNM, CRNA, CRNS, CRNM, CNNB, NSNMR, PEICNM, NLCN, CNNN, YRNA), the CNA Code of Ethics, the ISMP Canada high-alert list and a 10-scenario Standards Quiz. |
-| **NCLEX Lab** | The 2026 NCLEX-RN Test Plan (client-needs chart, the six clinical judgment steps, the pharmacology activity statements) and six-step clinical judgment case studies. |
+| **Standards** | Medication standards from every Canadian nursing regulator (CNO, OIIQ, BCCNM, CRNA, CRNS, CRNM, CNNB, NSNMR, PEICNM, NLCN, CNNN, YRNA), the CNA Code of Ethics, the ISMP Canada high-alert list, and a live standards case for the chosen province, grounded in that regulator's pages. |
+| **NCLEX Lab** | The 2026 NCLEX-RN Test Plan (client-needs chart, the six clinical judgment steps, the pharmacology activity statements) and live six-step case studies: one question per clinical judgment step, in eight settings. |
 
-Fun mechanics: combos, a ☕ coffee break that freezes time (earned with combos), Safety Check bonus questions, star ratings, XP and nurse ranks (Fresh Grad → Unit Legend), haptics and synthesized sound.
+Game mechanics: a difficulty level from 1 to 5 that moves after every answer, points for accuracy, difficulty and speed, a patient-stability meter, star ratings per unit, XP and nurse ranks (Fresh Grad → Unit Legend), haptics and synthesized sound.
+
+## Live cases
+
+The shift, the NCLEX case studies and the standards cases all run on one engine on the server ([server/src/sim/](server/src/sim/), [server/src/routes/sim.ts](server/src/routes/sim.ts)):
+
+1. **Plan.** The AI plans a case for the unit, the focus and the nurse's level: the patient, the handover, a private "hidden course" (what is really going on and the complications to come), the drugs involved and any procedure pages.
+2. **Ground.** The server fetches the official text for that case: the FDA label of each drug, the open-textbook procedure pages, and for standards cases the regulator's pages.
+3. **Stage by stage.** For each decision point the AI writes what happens next from everything the nurse has done so far, with a question and its answer key. The key stays on the server: the app sees the question only. Quotes the AI gives as evidence are kept only if they appear word for word in the official text; otherwise the rationale is marked as AI-written.
+4. **Grade.** The server grades fixed-answer questions in code (select-all uses NCLEX-style +/- scoring; ordering gives partial credit; calculations accept the stated tolerance). Written answers are graded by the AI against the rubric it wrote with the question.
+5. **Adapt.** The server times every answer and moves the level: right and fast moves up most, wrong moves down. The next stage is told to *escalate* (add a complication, a competing priority, a subtle cue, an unsafe order to catch), *hold*, or *ease* (show the consequence, make cues clearer). New cases start at the nurse's current level.
+
+| Level | Tier (Benner) | What cases look like |
+| --- | --- | --- |
+| 1 | Novice | One system, textbook presentation, one clear priority |
+| 2 | Advanced beginner | Two interacting problems, distractors, select-all and ordering, weight-based doses |
+| 3 | Competent | Multi-system, atypical presentation, ABG/12-lead/lab interpretation, titration to parameters, mcg/kg/min |
+| 4 | Proficient | Competing priorities, subtle early deterioration, unsafe or conflicting orders, interactions, scope and ethics |
+| 5 | Expert | Rapid multi-organ deterioration, look-alike syndromes, ventilator and CRRT troubleshooting, escalation under pressure |
+
+Nurses pick a starting point the first time (student to expert); Settings → *Case level* changes it.
 
 ## The learning method (instead of flashcards)
 
@@ -52,7 +72,7 @@ Learning loops:
 4. **Spaced practice**: cases for meds with low mastery or never seen come up more often.
 5. **Suffix Smash**: learn name stems once, recognise dozens of drugs.
 
-Content: 39 Med Buddies, 49 cases, 12 drug-name families, 212 library drugs, 12 regulators and 2 NCLEX-style case studies. It lives in [src/data/](src/data/) and [public/library/](public/library/).
+Content: live AI cases in 10 units, 39 Med Buddies, 12 drug-name families, 212 library drugs and 12 regulators. Static content lives in [src/data/](src/data/) and [public/library/](public/library/).
 
 ## Sources (official only)
 
@@ -69,6 +89,8 @@ Every clinical fact in the app comes from one of these, and the app links to it:
 | Ethics | [CNA Code of Ethics for Nurses (2025)](https://cna-aiic.ca/en/nursing/regulated-nursing-in-canada/nursing-ethics/2025-coe) |
 | NCLEX-RN | NCSBN, [2026 NCLEX-RN Test Plan](https://www.ncsbn.org/files/2026_rn_test-plan.pdf) |
 | ASA in a heart attack | [Heart & Stroke Foundation of Canada](https://www.heartandstroke.ca/heart-disease/conditions/heart-attack) |
+| Live cases: procedures | [Clinical Procedures for Safer Patient Care](https://opentextbc.ca/clinicalskills/) (BCcampus open textbook, CC BY 4.0), the pages listed in [server/src/sim/catalog.ts](server/src/sim/catalog.ts) |
+| Live cases: drugs and standards | The same FDA labels and regulator pages as above, fetched by the server for each case |
 | Unit Academy lessons | [NHLBI (NIH) health topics](https://www.nhlbi.nih.gov/health) (cardiac cath, arrhythmias, AF, heart attack, heart failure, cardiogenic shock, pacemakers, defibrillators, cardiac arrest, ventilator, ARDS), [CDC: About sepsis](https://www.cdc.gov/sepsis/about/index.html), [CACCN Standards for Critical Care Nursing Practice](https://www.caccn.ca/standards-for-critical-care-nursing-practice). Each step names its page in [src/data/academy.ts](src/data/academy.ts). |
 
 Things to know:
@@ -77,6 +99,9 @@ Things to know:
 - **Interactions are text matches.** The checker quotes what the labels say. It isn't a full interaction database, and "not mentioned" doesn't mean safe.
 - **ONA vs CNO.** The Ontario Nurses' Association is the union. Ontario's practice standards come from the regulator, the College of Nurses of Ontario.
 - **Case values use Canadian SI units** (mmol/L, g/L, µmol/L).
+- **Live cases are AI-written.** Drug facts are checked against the label text the server supplies, and only quotes found word for word in an official source are shown as sources. Clinical reasoning beyond those quotes (pathophysiology, priorities) is the model's and is marked so. A clinical educator should review sample cases at each level before nurses rely on them.
+- **Copyrighted textbooks are not used.** *Pharmacology Made Incredibly Easy!*, *Davis's Canadian Drug Guide for Nurses*, *Perry & Potter's Canadian Clinical Nursing Skills and Techniques* and *Critical Care Nursing Made Incredibly Easy!* are commercial books: their text can't be put in the app or sent to the AI. The drug facts they cover come from the official labels; *Clinical Procedures for Safer Patient Care* is openly licensed and is used.
+- **Regulator PDFs can't ground a case.** The server reads web pages, not PDFs, so for provinces whose standards are only PDFs the standards case uses the regulator's site page and fewer quotes match.
 - **Academy sources are mostly patient-level pages.** NHLBI and CDC pages are official but written for the public; the lessons stay within what they say. CACCN's standards are copyrighted, so the app links to them rather than quoting them.
 
 ## Rebuilding the Drug Library
@@ -112,9 +137,10 @@ The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Ad
 ```
 
 - **Guests play without an account.** Progress stays on the phone. Signing in (Settings → Sign in) saves it to the server and across devices; the two copies merge, keeping the best of each.
+- **Live cases** run on `POST /sim/start`, `/sim/next` and `/sim/answer`. A case in progress, with its answer keys, is kept in DynamoDB for six hours. Every AI call counts toward per-minute and per-day limits (guests and signed-in nurses separately).
 - **Ask Nova** sends the question and the lesson's official source links to the server. The server fetches only allowlisted official sites (`server/src/sources.ts`), asks the chosen AI to answer from that text, and checks every quote against it. Per-minute and per-day limits apply to guests and signed-in nurses separately.
 - **Admin dashboard** (`/admin.html`, admins only):
-  - *AI engine*: Claude or OpenAI, the model (listed live from the provider), effort, answer length, limits, and the prices used for cost estimates. Nova can be switched off.
+  - *AI engine*: Claude or OpenAI, the model (listed live from the provider), effort, answer length, limits, and the prices used for cost estimates. Nova can be switched off. Live cases can use their own model (a larger model writes harder, more realistic expert cases), effort, length and daily limits, and can be switched off too.
   - *Compare models*: one question to up to four engines side by side, with time, tokens and estimated cost.
   - *Content*: add or edit Academy lessons and units. Every step must cite an https page on an official site; drafts stay hidden until published.
   - *Nurses*: accounts with their progress; disable, make admin, reset progress, delete.
@@ -125,7 +151,7 @@ The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Ad
 ```bash
 cd server && npm install
 ANTHROPIC_API_KEY=sk-ant-... OPENAI_API_KEY=sk-... npm start   # http://localhost:8787, data in memory
-# no keys? MOCK_LLM=1 npm start gives canned answers
+# no keys? MOCK_LLM=1 npm start gives canned answers and a short canned case
 cd .. && VITE_API_URL=http://localhost:8787 npm run dev
 ```
 
@@ -174,7 +200,7 @@ Notes:
 src/                       the game (browser)
   main.ts                  start-up: fonts, finishing a sign-in, first screen
   data/                    content, all from official sources
-    meds.ts                Med Buddies and shift cases
+    meds.ts                Med Buddies
     departments.ts         playable units and unit labels
     academy.ts             Unit Academy tracks, lessons and their sources
     standards.ts, nclex.ts Canadian standards, NCLEX test plan and case studies
@@ -182,13 +208,12 @@ src/                       the game (browser)
   core/                    store.ts (the save, levels, best scores), fx.ts (sound, vibration)
   engine/                  Three.js: gfx.ts (renderer, toon look), mascot.ts (Nova),
                            homeScene.ts, unitScene.ts (the 3D ward)
-  game/                    shift.ts (the shift loop and its RULES), shiftSheets.ts (case sheets),
-                           smash.ts (Suffix Smash)
+  game/                    smash.ts (Suffix Smash)
   library/                 Drug Library data: data.ts (load), search.ts, live.ts (official APIs),
                            interactions.ts (the checker)
   net/                     the server: api.ts (config, sign-in, requests), sync.ts (progress),
-                           content.ts (admin-added lessons), tutor.ts (Nova)
-  ui/                      screens: screens.ts (home, units, squad, results, settings),
+                           content.ts (admin-added lessons), tutor.ts (Nova), sim.ts (live cases)
+  ui/                      screens: screens.ts (home, units, squad, settings), sim.ts (a live case in the ward),
                            library.ts, academy.ts, learn.ts (Standards, NCLEX), tutor.ts (Ask Nova),
                            and helpers: router.ts, dom.ts, html.ts (esc), quiz.ts, buddy.ts
   styles/                  game.css, learn.css, academy.css
@@ -199,12 +224,15 @@ public/library/            generated drug data
 
 server/                    the API (TypeScript; AWS Lambda, or locally)
   src/app.ts               the route table: path, who may call it, handler
-  src/routes/              tutor.ts (POST /ask), progress.ts, content.ts, admin.ts
-  src/ai/                  engine.ts (pick Claude or OpenAI), claude.ts, openai.ts,
-                           prompt.ts (Nova's instructions), mock.ts (local testing)
+  src/routes/              tutor.ts (POST /ask), sim.ts (live cases), progress.ts, content.ts, admin.ts
+  src/sim/                 levels.ts (tiers and the adaptive rule), schema.ts (case shapes, grading,
+                           quote checks), prompt.ts (the case engine's instructions), catalog.ts (units,
+                           focuses, open-textbook pages)
+  src/ai/                  engine.ts (pick Claude or OpenAI), claude.ts, openai.ts, json.ts (structured
+                           JSON from either), prompt.ts (Nova's instructions), mock.ts (local testing)
   src/sources.ts           which official sites Nova may read, and reading them
   src/validate.ts          checks for admin-added lessons and units
-  src/store.ts             DynamoDB, or memory for local runs and tests
+  src/store.ts             DynamoDB, or memory for local runs and tests (settings, progress, cases)
   src/settings.ts, auth.ts, users.ts, keys.ts, http.ts
   src/handler.ts, local.ts entry points: Lambda, and the local server
   test/                    API tests (cd server && npm test)

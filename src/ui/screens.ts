@@ -1,15 +1,16 @@
 import { go } from './router';
-import { el, $, actions, countUp, confetti, pick } from './dom';
+import { el, $, actions, pick } from './dom';
 import { esc } from './html';
 import { quizHTML, answerQuiz } from './quiz';
 import { buddyHTML, ROUTE_LABEL } from './buddy';
 import { setScene, tapAt } from '../engine/gfx';
 import { HomeScene } from '../engine/homeScene';
 import { MEDS, MED } from '../data/meds';
-import { DEPTS, DEPT, COMING_SOON, UNIT_LABEL } from '../data/departments';
+import { DEPTS, DEPT, UNIT_LABEL } from '../data/departments';
 import { save, persist, resetSave, levelInfo, isMet } from '../core/store';
 import { sfx, buzz } from '../core/fx';
-import { runShift, type ShiftResult } from '../game/shift';
+import { runSim, chooseStart } from './sim';
+import type { Focus } from '../net/sim';
 import { runSmash } from '../game/smash';
 import { library, drug } from './library';
 import { standards, nclex } from './learn';
@@ -147,39 +148,36 @@ function onboarding(host: HTMLElement) {
 }
 
 // ─────────────────────── DEPARTMENTS ───────────────────────
-export function depts() {
+const TIERS = ['Novice', 'Advanced beginner', 'Competent', 'Proficient', 'Expert'];
+const tierOf = (lv: number) => TIERS[Math.min(4, Math.max(0, Math.round(lv) - 1))];
+
+export function depts(focus: Focus = 'clinical') {
   go((root) => {
     setScene(null);
     const view = el(`
     <section class="screen depts">
       <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Pick your unit</h2><span></span></header>
-      <p class="sub-lead">Where are you working tonight?</p>
+      <p class="sub-lead">Every patient is written live by AI and changes with your decisions. ${save.simLevel ? `Your level: <b>${save.simLevel.toFixed(1)} · ${tierOf(save.simLevel)}</b>` : 'The difficulty adapts to you.'}</p>
+      <div class="seg">
+        <button class="${focus === 'clinical' ? 'on' : ''}" data-a="focus" data-f="clinical">🧠 Clinical judgment</button>
+        <button class="${focus === 'pharm' ? 'on' : ''}" data-a="focus" data-f="pharm">💊 Pharmacology & calcs</button>
+      </div>
       <div class="dept-list scroll">
-        ${DEPTS.map((d, k) => {
-          const n = MEDS.filter((m) => m.depts.includes(d.id)).length;
-          return `<button class="dept-card" data-a="dept" data-id="${d.id}" style="--c:${d.color};--d:${d.dark};animation-delay:${k * 70}ms">
+        ${DEPTS.map((d, k) => `<button class="dept-card" data-a="dept" data-id="${d.id}" style="--c:${d.color};--d:${d.dark};animation-delay:${k * 50}ms">
             <div class="dc-blob">${d.emoji}</div>
-            <div class="dc-txt"><b>${d.name}</b><small>${d.full}</small><p>${d.tag}</p>
-              <div class="dc-meta"><span>💊 ${n} buddies</span><span>Chaos ${'🌶️'.repeat(d.diff)}</span></div></div>
+            <div class="dc-txt"><b>${d.name}</b><small>${d.full}</small><p>${d.tag}</p></div>
             <div class="dc-side"><div class="rating">${stars(save.best[d.id] ?? 0)}</div><span class="go">GO ›</span></div>
-          </button>`;
-        }).join('')}
-        <div class="soon-title">Coming soon</div>
-        <div class="soon-grid">${COMING_SOON.map((c) => `<div class="soon"><span>${c.emoji}</span>${c.name}<i>🔒</i></div>`).join('')}</div>
+          </button>`).join('')}
       </div>
     </section>`);
     root.appendChild(view);
-    actions(view, { back: () => home(), dept: (t) => shift(t.dataset.id!) });
+    actions(view, { back: () => home(), dept: (t) => shift(t.dataset.id!, focus), focus: (t) => depts(t.dataset.f as Focus) });
   });
 }
 
-// ─────────────────────── SHIFT ───────────────────────
-export function shift(deptId: string) {
-  go((root) => runShift(root, DEPT[deptId], {
-    onDone: (r) => results(r),
-    onQuit: () => home(),
-    onRestart: () => shift(deptId),
-  }));
+// ─────────────────────── SHIFT (live AI cases) ───────────────────────
+export function shift(deptId: string, focus: Focus = 'clinical') {
+  go((root) => runSim(root, { dept: DEPT[deptId], focus, onExit: () => home() }));
 }
 
 // ─────────────────────── SMASH ───────────────────────
@@ -187,68 +185,6 @@ export function smash() {
   go((root) => {
     setScene(null);
     return runSmash(root, { onHome: () => home(), onAgain: () => smash() });
-  });
-}
-
-// ─────────────────────── RESULTS ───────────────────────
-export function results(r: ShiftResult) {
-  go((root) => {
-    const scene = hs();
-    setScene(scene);
-    scene.setFrame(3.3, 18);
-    scene.mood(r.win ? 'cheer' : 'oops', 999);
-    const before = levelInfo(save.xp - r.xp);
-    const after = levelInfo(save.xp);
-    const acc = Math.round((r.correct / Math.max(1, r.correct + r.wrong + r.missed)) * 100);
-    const meds = new Map<string, boolean>();
-    r.log.forEach((l) => meds.set(l.med, (meds.get(l.med) ?? true) && l.ok));
-    const view = el(`
-    <section class="screen results ${r.win ? 'win' : 'lose'}">
-      <div class="res-title"><small>${r.dept.emoji} ${r.dept.name} night shift</small><b>${r.win ? 'Shift complete!' : 'Code chaos!'}</b></div>
-      <div class="stage-space pass"></div>
-      <div class="res-card pop">
-        <div class="res-stars">${[0, 1, 2].map((i) => `<span class="st" style="animation-delay:${0.3 + i * 0.25}s">${i < r.stars ? '★' : '☆'}</span>`).join('')}</div>
-        <div class="big-score" data-n>0</div>
-        <div class="stat-grid">
-          <div><b>${r.stabilized}/${r.target}</b><small>stabilized</small></div>
-          <div><b>${acc}%</b><small>accuracy</small></div>
-          <div><b>x${r.bestCombo}</b><small>best combo</small></div>
-          <div><b>${r.bonus}</b><small>safety checks</small></div>
-        </div>
-        <div class="xp-block">
-          <div class="xp-head"><b>Lv ${after.level} · ${after.title}</b><span>+${r.xp} XP</span></div>
-          <div class="xp big"><i style="width:${before.level === after.level ? Math.round(before.pct * 100) : 0}%"></i></div>
-        </div>
-        ${meds.size ? `<div class="met-title">Buddies on this shift</div>
-        <div class="met">${[...meds].map(([id, ok]) => `<button class="met-chip ${ok ? 'ok' : 'miss'}" data-a="med" data-id="${id}" style="--c1:${MED[id].c1}">${MED[id].acc} ${MED[id].name} <i>${ok ? '✓' : '↺'}</i></button>`).join('')}</div>` : ''}
-        ${!r.win ? '<p class="tip">💡 Tip: tap the glowing coffee mug ☕ to freeze time when things get wild.</p>' : ''}
-        <div class="row">
-          <button class="btn teal" data-a="again">↻ Again</button>
-          <button class="btn violet" data-a="home">Home</button>
-        </div>
-      </div>
-    </section>`);
-    root.appendChild(view);
-    countUp($(view, '[data-n]'), r.score, 1200);
-    setTimeout(() => {
-      $(view, '.xp.big i').style.width = `${Math.round(after.pct * 100)}%`;
-      if (after.level > before.level) {
-        sfx.levelup();
-        confetti(view, 80);
-        const lu = el(`<div class="level-up">LEVEL UP! <b>Lv ${after.level}</b><small>${after.title}</small></div>`);
-        view.appendChild(lu);
-        setTimeout(() => lu.remove(), 2600);
-      }
-    }, 700);
-    if (r.stars) {
-      for (let i = 0; i < r.stars; i++) setTimeout(() => sfx.star(), 350 + i * 250);
-      if (r.stars === 3) setTimeout(() => confetti(view), 900);
-    }
-    actions(view, {
-      again: () => shift(r.dept.id),
-      home: () => home(),
-      med: (t) => medDetail(view, t.dataset.id!, { force: true, back: home }),
-    });
   });
 }
 
@@ -260,7 +196,7 @@ export function squad(filter = 'all') {
     const view = el(`
     <section class="screen squad">
       <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Med Squad</h2><span class="count-pill">${met}/${MEDS.length}</span></header>
-      <p class="sub-lead">Meet buddies on shift to unlock their full profile.</p>
+      <p class="sub-lead">Quick-reference cards. Each opens the full official label.</p>
       <div class="tabs">${['all', ...DEPTS.map((d) => d.id)].map((id) => `<button class="tab${id === filter ? ' on' : ''}" data-a="tab" data-id="${id}">${id === 'all' ? 'All' : UNIT_LABEL[id]}</button>`).join('')}</div>
       <div class="squad-grid scroll"></div>
     </section>`);
@@ -364,8 +300,8 @@ function settings(host: HTMLElement) {
       <div class="toggles">
         <button class="toggle${save.sound ? ' on' : ''}" data-a="t" data-k="sound"><span>🔊 Sound</span><i></i></button>
         <button class="toggle${save.haptics ? ' on' : ''}" data-a="t" data-k="haptics"><span>📳 Vibration</span><i></i></button>
-        <button class="toggle${save.unlockAll ? ' on' : ''}" data-a="t" data-k="unlockAll"><span>🔓 Unlock all buddies (demo)</span><i></i></button>
       </div>
+      <div class="lv-set"><span>🩺 Case level<b>${save.simLevel ? `${save.simLevel.toFixed(1)} · ${tierOf(save.simLevel)}` : 'not set yet'}</b></span><button class="btn small" data-a="lv">Change</button></div>
       <div class="acct" data-acct hidden></div>
       <button class="btn coral small" data-a="reset">Reset progress</button>
       <p class="disclaimer">MyCoolNurse is a learning game, not a clinical reference. Always follow your orders, drug references and facility protocols.</p>
@@ -395,11 +331,12 @@ function settings(host: HTMLElement) {
   actions(ov, {
     close,
     t: (t) => {
-      const k = t.dataset.k as 'sound' | 'haptics' | 'unlockAll';
+      const k = t.dataset.k as 'sound' | 'haptics';
       save[k] = !save[k];
       t.classList.toggle('on', save[k]);
       persist();
     },
+    lv: () => chooseStart(ov, (lv) => { save.simLevel = lv; persist(); ov.remove(); settings(host); }),
     in: () => { signIn(); },
     out: () => { signOut(); },
     reset: (t) => {

@@ -33,11 +33,11 @@ test('best scores only go up, and keep the old save keys', () => {
 test('merging progress never loses any: each number keeps the higher copy', () => {
   const local: SaveData = {
     name: 'Sam', xp: 300, meds: { lasix: { seen: 5, correct: 2, mastery: 1 } }, best: { icu: 2, 'acad:a': 3 },
-    smashBest: 10, sound: false, haptics: true, shifts: 4, unlockAll: false,
+    smashBest: 10, sound: false, haptics: true, shifts: 4, unlockAll: false, simLevel: 0, simCases: 2, simRecent: [],
   };
   const remote: Partial<SaveData> = {
     name: 'Other', xp: 200, meds: { lasix: { seen: 3, correct: 3, mastery: 4 }, heparin: { seen: 1, correct: 1, mastery: 1 } },
-    best: { icu: 3, 'acad:b': 1 }, smashBest: 50, shifts: 2,
+    best: { icu: 3, 'acad:b': 1 }, smashBest: 50, shifts: 2, simLevel: 3.4, simCases: 5,
   };
   const m = merge(local, remote);
   assert.equal(m.name, 'Sam'); // this phone's name wins
@@ -47,6 +47,8 @@ test('merging progress never loses any: each number keeps the higher copy', () =
   assert.deepEqual(m.meds.lasix, { seen: 5, correct: 3, mastery: 4 });
   assert.ok(m.meds.heparin);
   assert.deepEqual(m.best, { icu: 3, 'acad:a': 3, 'acad:b': 1 });
+  assert.equal(m.simLevel, 3.4); // no level on this phone yet: take the account's
+  assert.equal(m.simCases, 5);
 });
 
 const drug = (name: string, more: Partial<IndexDrug> = {}): IndexDrug => ({

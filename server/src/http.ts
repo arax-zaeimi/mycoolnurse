@@ -2,6 +2,7 @@
 import type { Store } from './store.js';
 import type { Users } from './users.js';
 import type { AnswerFn } from './ai/engine.js';
+import type { JsonFn } from './ai/json.js';
 import type { Caller } from './auth.js';
 
 export interface Req {
@@ -14,8 +15,8 @@ export interface Req {
 }
 export interface Res { status: number; body: unknown; headers?: Record<string, string> }
 
-/** Everything a route needs from outside: storage, accounts and the AI engine. */
-export interface Deps { store: Store; users: Users; answer: AnswerFn }
+/** Everything a route needs from outside: storage, accounts and the AI engine (cited answers, and structured JSON). */
+export interface Deps { store: Store; users: Users; answer: AnswerFn; json: JsonFn }
 
 /** A route handler. `caller` is null for guests. */
 export type Handler = (req: Req, caller: Caller | null, deps: Deps, arg: string) => Promise<Res>;

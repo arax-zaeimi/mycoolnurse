@@ -6,6 +6,7 @@ import { ask } from './routes/tutor.js';
 import { getProgress, putProgress } from './routes/progress.js';
 import { publishedContent, listContent, saveContent, deleteContent } from './routes/content.js';
 import * as admin from './routes/admin.js';
+import * as sim from './routes/sim.js';
 
 type Access = 'anyone' | 'nurse' | 'admin';
 interface Route { method: string; path: string; access: Access; handler: Handler }
@@ -15,6 +16,9 @@ const ROUTES: Route[] = [
   { method: 'GET', path: '/health', access: 'anyone', handler: async () => ok({ ok: true }) },
   { method: 'POST', path: '/ask', access: 'anyone', handler: ask },
   { method: 'GET', path: '/content', access: 'anyone', handler: publishedContent },
+  { method: 'POST', path: '/sim/start', access: 'anyone', handler: sim.start },
+  { method: 'POST', path: '/sim/next', access: 'anyone', handler: sim.next },
+  { method: 'POST', path: '/sim/answer', access: 'anyone', handler: sim.answer },
   { method: 'GET', path: '/me/progress', access: 'nurse', handler: getProgress },
   { method: 'PUT', path: '/me/progress', access: 'nurse', handler: putProgress },
   { method: 'GET', path: '/admin/overview', access: 'admin', handler: admin.overview },
