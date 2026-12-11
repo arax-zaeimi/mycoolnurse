@@ -168,12 +168,12 @@
 .timer i { display: block; height: 100%; background: linear-gradient(90deg, var(--tc), var(--sun)); transform-origin: left; transition: background .3s; }
 .timer i.low { background: var(--red); }
 .drip-q { padding: 14px 4px; }
-.bag { position: relative; width: 120px; height: 150px; margin: 4px auto 14px; border-radius: 22px 22px 34px 34px; background: rgba(255, 255, 255, .12); border: 2px solid rgba(255, 255, 255, .35); overflow: hidden; display: grid; place-items: center; animation: dealIn .4s both; }
-.bag::before { content: ''; position: absolute; top: -12px; left: 50%; width: 30px; height: 16px; margin-left: -15px; border-radius: 6px; background: rgba(255, 255, 255, .35); }
-.bag .fluid { position: absolute; left: 0; right: 0; bottom: 0; height: 62%; background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 70%, #fff), var(--tc)); animation: slosh 3s ease-in-out infinite; }
-.bag .fluid::before { content: ''; position: absolute; left: -20%; right: -20%; top: -8px; height: 16px; border-radius: 50%; background: color-mix(in srgb, var(--tc) 50%, #fff); }
+.drip-bag { position: relative; width: 120px; height: 150px; margin: 4px auto 14px; border-radius: 22px 22px 34px 34px; background: rgba(255, 255, 255, .12); border: 2px solid rgba(255, 255, 255, .35); overflow: hidden; display: grid; place-items: center; animation: dealIn .4s both; }
+.drip-bag::before { content: ''; position: absolute; top: -12px; left: 50%; width: 30px; height: 16px; margin-left: -15px; border-radius: 6px; background: rgba(255, 255, 255, .35); }
+.drip-bag .fluid { position: absolute; left: 0; right: 0; bottom: 0; height: 62%; background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 70%, #fff), var(--tc)); animation: slosh 3s ease-in-out infinite; }
+.drip-bag .fluid::before { content: ''; position: absolute; left: -20%; right: -20%; top: -8px; height: 16px; border-radius: 50%; background: color-mix(in srgb, var(--tc) 50%, #fff); }
 @keyframes slosh { 50% { transform: translateY(4px) skewY(-3deg); } }
-.bag b { position: relative; z-index: 1; padding: 0 8px; font-size: 16px; text-align: center; text-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
+.drip-bag b { position: relative; z-index: 1; padding: 0 8px; font-size: 16px; text-align: center; text-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
 
 /* Nova sheet */
 .nova-orb { position: relative; display: inline-block; width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #b9a8ff 30%, #8f7bff 60%, #4cc9ff); box-shadow: 0 0 18px rgba(143, 123, 255, .7); }

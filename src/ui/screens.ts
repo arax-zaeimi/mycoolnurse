@@ -3,7 +3,7 @@ import { el, $, actions, countUp, confetti, pick } from './dom';
 import { esc } from './html';
 import { quizHTML, answerQuiz } from './quiz';
 import { buddyHTML, ROUTE_LABEL } from './buddy';
-import { setScene } from '../engine/gfx';
+import { setScene, tapAt } from '../engine/gfx';
 import { HomeScene } from '../engine/homeScene';
 import { MEDS, MED } from '../data/meds';
 import { DEPTS, DEPT, COMING_SOON, UNIT_LABEL } from '../data/departments';
@@ -53,7 +53,6 @@ export function home() {
   go((root) => {
     const scene = hs();
     setScene(scene);
-    scene.setFrame(1.25, 10.8);
     scene.mood('wave', 1.6);
     const motd = medOfTheNight();
     const metCount = MEDS.filter((m) => isMet(m.id)).length;
@@ -63,7 +62,7 @@ export function home() {
         ${profileHTML()}
         <button class="icon-btn" data-a="settings" aria-label="Settings">⚙️</button>
       </header>
-      <div class="stage-space pass"><div class="say">Hi${save.name ? ', ' + esc(save.name) : ''}! Ready for tonight? 💪</div></div>
+      <div class="stage-space"><div class="say">Hi${save.name ? ', ' + esc(save.name) : ''}! Ready for tonight? 💪</div></div>
       <div class="logo"><span class="l1">MyCool</span><span class="l2">Nurse<em>✚</em></span></div>
       <p class="tagline">Survive the shift. Master the meds.</p>
       <button class="motd" data-a="motd" style="--c1:${motd.c1}">
@@ -77,7 +76,7 @@ export function home() {
           <button class="btn violet" data-a="squad">💊 Med Squad <span class="count-pill">${metCount}/${MEDS.length}</span></button>
           <button class="btn sun" data-a="smash">⚡ Suffix Smash</button>
         </div>
-        <nav class="learn-row">
+        <nav class="learn-tiles">
           <button class="learn-tile acd" data-a="academy"><span>🏥</span><b>Academy</b></button>
           <button class="learn-tile lib" data-a="library"><span>📚</span><b>Library</b></button>
           <button class="learn-tile std" data-a="standards"><span>🍁</span><b>Standards</b></button>
@@ -86,6 +85,10 @@ export function home() {
       </div>
     </section>`);
     root.appendChild(view);
+    // The page scrolls on short screens: the mascot follows her slot, and taps on it reach her.
+    const stage = $(view, '.stage-space');
+    scene.frameTo(stage);
+    stage.addEventListener('click', (e) => tapAt(e.clientX, e.clientY));
 
     const say = $(view, '.say');
     let sayTimer = 0;
@@ -114,7 +117,7 @@ export function home() {
     });
 
     if (!save.name) onboarding(view);
-    return () => { scene.onNurseTap = undefined; clearTimeout(sayTimer); };
+    return () => { scene.onNurseTap = undefined; scene.frameTo(null); clearTimeout(sayTimer); };
   });
 }
 

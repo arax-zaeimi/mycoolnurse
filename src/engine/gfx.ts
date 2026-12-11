@@ -163,11 +163,13 @@ function loop(now: number) {
 }
 requestAnimationFrame(loop);
 
-canvas.addEventListener('pointerdown', (e) => {
+/** Send a tap at a screen point to the current scene (for UI layers that sit over the canvas). */
+export function tapAt(clientX: number, clientY: number) {
   if (!current?.onTap) return;
   const r = canvas.getBoundingClientRect();
-  current.onTap(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1));
-});
+  current.onTap(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1));
+}
+canvas.addEventListener('pointerdown', (e) => tapAt(e.clientX, e.clientY));
 
 export function disposeTree(root: THREE.Object3D) {
   root.traverse((o) => {

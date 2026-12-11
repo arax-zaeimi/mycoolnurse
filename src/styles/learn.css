@@ -1,7 +1,7 @@
 /* ═══════════════ Learning hub: Drug Library · Standards · NCLEX Lab ═══════════════ */
 
 /* Home tiles */
-.learn-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.learn-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .learn-tile {
   position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 11px 4px;
   border-radius: 18px; overflow: hidden; isolation: isolate; box-shadow: 0 4px 0 rgba(0, 0, 0, .28);

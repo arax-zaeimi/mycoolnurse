@@ -13,6 +13,9 @@ export class HomeScene implements SceneCtl {
   lift = 0.9;
   dist = 9;
   onNurseTap?: () => void;
+  /** When set, the mascot and its orbit are framed inside this element's box (see frameTo). */
+  private frameEl: HTMLElement | null = null;
+  private frameKey = '';
   private orbit: Orbiter[] = [];
   private sparkles: THREE.Sprite[] = [];
   private ray = new THREE.Raycaster();
@@ -75,6 +78,7 @@ export class HomeScene implements SceneCtl {
   mood(m: Mood, dur = 0) { this.nurse.setMood(m, dur); }
 
   resize(w: number, h: number) {
+    if (this.frameEl) { this.frameKey = ''; this.followFrame(); return; }
     this.camera.aspect = w / h;
     // Keep the mascot comfortably sized on narrow phones.
     const fit = Math.max(1, 0.62 / (w / h));
@@ -84,10 +88,45 @@ export class HomeScene implements SceneCtl {
   }
 
   setFrame(lift: number, dist = 9) {
+    this.frameTo(null);
     this.lift = lift;
     this.dist = dist;
     const el = document.getElementById('gl')!;
     this.resize(el.clientWidth || 400, el.clientHeight || 800);
+  }
+
+  /**
+   * Keep the mascot inside an element's box: the camera follows the box as the page scrolls
+   * or the layout changes, so the nurse never sits on top of the text around it.
+   */
+  frameTo(el: HTMLElement | null) {
+    this.frameEl = el;
+    this.frameKey = '';
+    if (!el) this.camera.clearViewOffset();
+  }
+
+  private followFrame() {
+    const el = this.frameEl;
+    const gl = document.getElementById('gl');
+    if (!el || !gl || !el.isConnected) return;
+    const c = gl.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const key = `${c.width}|${c.height}|${r.left - c.left}|${r.top - c.top}|${r.width}|${r.height}`;
+    if (key === this.frameKey || !c.width || !c.height || !r.height) return;
+    this.frameKey = key;
+    // The nurse plus her orbiting pills: about 3.1 units tall and 4.2 wide, centred at y = 1.45.
+    const worldH = 3.1, worldW = 4.2, centerY = 1.45;
+    const span = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const dh = (worldH * c.height) / (r.height * span);
+    const dw = (worldW * c.height) / (Math.max(r.width, 1) * 1.15 * span);
+    const d = Math.max(dh, dw);
+    this.camera.aspect = c.width / c.height;
+    this.camera.position.set(0, centerY + d * 0.07, d);
+    this.camera.lookAt(0, centerY, 0);
+    const cx = r.left - c.left + r.width / 2;
+    const cy = r.top - c.top + r.height / 2;
+    this.camera.setViewOffset(c.width, c.height, c.width / 2 - cx, c.height / 2 - cy, c.width, c.height);
+    this.camera.updateProjectionMatrix();
   }
 
   onTap(ndc: THREE.Vector2) {
@@ -99,6 +138,7 @@ export class HomeScene implements SceneCtl {
   }
 
   update(dt: number, t: number) {
+    this.followFrame();
     this.nurse.update(dt, t);
     if (this.nurse.mood === 'idle' || this.nurse.mood === 'cheer') this.nurse.root.rotation.y = Math.sin(t * 0.5) * 0.35;
     else this.nurse.root.rotation.y *= 0.9;

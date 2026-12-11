@@ -382,7 +382,7 @@ export function dripMatch(t: Track, back: Back) {
         const d: IndexDrug = qs[round];
         const right = d.epc[0];
         const opts = shuffle([right, ...shuffle(classes.filter((c) => !d.epc.includes(c))).slice(0, 3)]);
-        stage.innerHTML = `<div class="drip-q pop"><div class="bag"><i class="fluid"></i><b>${esc(d.name)}</b></div>
+        stage.innerHTML = `<div class="drip-q pop"><div class="drip-bag"><i class="fluid"></i><b>${esc(d.name)}</b></div>
           <p class="scen-q">Which FDA class is it?</p>
           <div class="sopts">${opts.map((o, k) => `<button class="sopt" data-ok="${o === right ? 1 : 0}" style="--i:${k}"><span>${'ABCD'[k]}</span>${esc(o)}</button>`).join('')}</div>
           <div data-why></div></div>`;

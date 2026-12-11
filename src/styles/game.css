@@ -163,6 +163,24 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 .xp { height: 8px; border-radius: 9px; background: rgba(0, 0, 0, .35); overflow: hidden; }
 .xp i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(90deg, var(--teal), #8ff7e5); transition: width 1.2s cubic-bezier(.3, .9, .3, 1); }
 .stage-space { flex: 1; position: relative; min-height: 120px; }
+/* Home scrolls when it doesn't fit (Safari's toolbars leave ~660px on an iPhone). The mascot is
+   drawn on the canvas behind and follows .stage-space, so she scrolls with the page. */
+.screen.home {
+  pointer-events: auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch; scrollbar-width: none; touch-action: pan-y;
+}
+.screen.home::-webkit-scrollbar { display: none; }
+.screen.home > * { flex-shrink: 0; }
+.home .stage-space { flex: 1 0 clamp(170px, 30svh, 340px); min-height: 0; cursor: pointer; }
+@media (max-height: 720px) {
+  .home .logo .l1 { font-size: 24px; }
+  .home .logo .l2 { font-size: 46px; }
+  .home .logo em { font-size: 28px; }
+  .home .tagline { margin: 4px 0 10px; font-size: 15px; }
+  .home .motd { margin-bottom: 10px; padding-block: 6px; }
+  .home .home-actions { gap: 12px; }
+  .home .btn.big { padding: 15px 20px; font-size: 21px; }
+}
 .say {
   position: absolute; left: 50%; top: 4%; transform: translate(-50%, 10px) scale(.8); opacity: 0;
   padding: 10px 16px; border-radius: 18px; background: #fff; color: var(--navy); font-weight: 600; font-size: 15px;
@@ -185,11 +203,11 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
   border: 1.5px solid rgba(255, 255, 255, .12);
 }
 .motd .buddy { font-size: 10px; }
-.motd span { flex: 1; display: flex; flex-direction: column; }
-.motd small { font-size: 12px; color: var(--dim); }
-.motd b { font-size: 17px; font-weight: 600; }
-.motd em { font-style: normal; font-size: 13px; color: var(--sun); }
-.motd i { font-style: normal; font-size: 26px; color: var(--dim); }
+.motd > span { flex: 1; display: flex; flex-direction: column; }
+.motd > span small { font-size: 12px; color: var(--dim); }
+.motd > span b { font-size: 17px; font-weight: 600; }
+.motd > span em { font-style: normal; font-size: 13px; color: var(--sun); }
+.motd > i { font-style: normal; font-size: 26px; color: var(--dim); }
 .home-actions { display: flex; flex-direction: column; gap: 16px; }
 .home-actions .row .btn { font-size: 16px; padding: 13px 10px; flex-wrap: wrap; }
 
