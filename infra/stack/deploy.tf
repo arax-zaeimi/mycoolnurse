@@ -11,7 +11,21 @@ data "aws_iam_openid_connect_provider" "github" {
   url   = "https://token.actions.githubusercontent.com"
 }
 
+# GitHub's token names the repo either by name or, in the newer "immutable" format, by name
+# and numeric id (so a renamed or re-created repo can't inherit access). Trust both.
+data "github_user" "owner" {
+  username = var.github_owner
+}
+
+data "github_repository" "this" {
+  name = var.github_repo
+}
+
 locals {
+  deploy_subjects = [
+    "repo:${var.github_owner}/${var.github_repo}:ref:refs/heads/main",
+    "repo:${var.github_owner}@${data.github_user.owner.id}/${var.github_repo}@${data.github_repository.this.repo_id}:ref:refs/heads/main",
+  ]
   oidc_provider_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.github[0].arn
 }
 
@@ -27,7 +41,7 @@ resource "aws_iam_role" "deploy" {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
           # Only the main branch of this repo can deploy.
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_owner}/${var.github_repo}:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub" = local.deploy_subjects
         }
       }
     }]
