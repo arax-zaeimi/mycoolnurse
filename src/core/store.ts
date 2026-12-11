@@ -10,6 +10,11 @@ export interface SaveData {
   haptics: boolean;
   shifts: number;
   unlockAll: boolean;
+  /** Live-case difficulty, 1 to 5 (adapts after every answer); 0 until the nurse picks a starting level. */
+  simLevel: number;
+  /** Live cases finished, and the titles of the last few (so the next one is about something else). */
+  simCases: number;
+  simRecent: string[];
 }
 
 const KEY = 'mycoolnurse.save.v1';
@@ -17,6 +22,7 @@ const KEY = 'mycoolnurse.save.v1';
 const fresh = (): SaveData => ({
   name: '', xp: 0, meds: {}, best: {}, smashBest: 0,
   sound: true, haptics: true, shifts: 0, unlockAll: false,
+  simLevel: 0, simCases: 0, simRecent: [],
 });
 
 function load(): SaveData {
@@ -47,8 +53,9 @@ export function medProg(id: string): MedProgress {
   return (save.meds[id] ??= { seen: 0, correct: 0, mastery: 0 });
 }
 
-export function isMet(id: string) {
-  return save.unlockAll || (save.meds[id]?.seen ?? 0) > 0;
+/** Every Med Buddy is open now: shifts are live AI cases, not buddy picks. */
+export function isMet(_id: string) {
+  return true;
 }
 
 const TITLES = ['Fresh Grad', 'Float Nurse', 'Night Owl', 'Preceptor', 'Charge Nurse', 'Code Captain', 'Unit Legend'];
@@ -70,7 +77,7 @@ export function levelInfo(xp: number) {
 // kept as they are, so existing saves (on phones and on the server) still match.
 export type BestKind = 'unitShift' | 'lesson' | 'firstShift' | 'classMatch';
 const BEST_KEY: Record<BestKind, (id: string) => string> = {
-  unitShift: (id) => id, // stars for a 3D unit shift (icu, ccu…)
+  unitShift: (id) => id, // stars for a unit shift (icu, ccu…)
   lesson: (id) => 'acad:' + id, // stars for an Academy lesson
   firstShift: (id) => 'shift:' + id, // stars for a track's first-shift challenge
   classMatch: (id) => 'drip:' + id, // points in a track's class-match game

@@ -5,6 +5,7 @@
 //   CONTENT / <id>                    admin-added lessons and units
 //   USAGE#<yyyy-mm-dd> / <prov>#<model>   tokens and questions per day per model
 //   RL#<key> / <window>               rate-limit counters (expire through TTL)
+//   SIM#<id> / S                      a simulated case in progress (expires through TTL)
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, DeleteCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import type { Settings } from './settings.js';
@@ -29,6 +30,9 @@ export interface Store {
   hit(key: string, ttlSec: number): Promise<number>;
   addUsage(date: string, provider: string, model: string, input: number, output: number): Promise<void>;
   usage(dates: string[]): Promise<UsageRow[]>;
+  /** A simulated case, kept for ttlSec after its last change. */
+  getSim<T>(id: string): Promise<T | null>;
+  putSim(id: string, data: unknown, ttlSec: number): Promise<void>;
 }
 
 export class MemoryStore implements Store {
@@ -53,6 +57,11 @@ export class MemoryStore implements Store {
     const r = (this.m.get(k) as UsageRow) || { date, provider, model, questions: 0, input: 0, output: 0 };
     this.m.set(k, { ...r, questions: r.questions + 1, input: r.input + input, output: r.output + output });
   }
+  async getSim<T>(id: string) {
+    const v = this.m.get('sim:' + id) as { exp: number; data: T } | undefined;
+    return v && v.exp > Date.now() ? structuredClone(v.data) : null;
+  }
+  async putSim(id: string, data: unknown, ttlSec: number) { this.m.set('sim:' + id, { exp: Date.now() + ttlSec * 1000, data: structuredClone(data) }); }
   async usage(dates: string[]) {
     return [...this.m.entries()].filter(([k]) => dates.some((d) => k.startsWith(`u:${d}:`))).map(([, v]) => v as UsageRow);
   }
@@ -103,6 +112,15 @@ export class DynamoStore implements Store {
       UpdateExpression: 'ADD questions :one, inputTokens :i, outputTokens :o',
       ExpressionAttributeValues: { ':one': 1, ':i': input, ':o': output },
     }));
+  }
+  async getSim<T>(id: string) {
+    const r = await this.db.send(new GetCommand({ TableName: this.table, Key: { pk: 'SIM#' + id, sk: 'S' } }));
+    // TTL deletion can lag by hours: an expired item counts as gone.
+    if (!r.Item || Number(r.Item.ttl) < Date.now() / 1000) return null;
+    return (r.Item.data as T) ?? null;
+  }
+  async putSim(id: string, data: unknown, ttlSec: number) {
+    await this.db.send(new PutCommand({ TableName: this.table, Item: { pk: 'SIM#' + id, sk: 'S', data, ttl: Math.floor(Date.now() / 1000) + ttlSec } }));
   }
   async usage(dates: string[]) {
     const rows = await Promise.all(dates.map(async (date) => {

@@ -290,18 +290,3 @@ export const REPORTING = {
     'Alberta\'s standards ask nurses to report serious adverse drug reactions and medical device incidents as legislation requires, and they cite the Protecting Canadians from Unsafe Drugs Act (2014).',
   ],
 };
-
-// ── Standards Quiz: scenario cards, each answered by one regulator document ──
-export interface StdQ { q: string; a: string; wrong: string[]; why: string; j: string; src: number }
-export const STD_QUIZ: StdQ[] = [
-  { q: 'Ontario: a medication order is unclear. What does CNO expect?', a: 'Don\'t give it: follow up with the prescriber in a timely way', wrong: ['Give the most likely dose and chart why', 'Ask a colleague to interpret it and proceed'], why: 'Nurses must not perform the medication practice when an order is unclear, incomplete or inappropriate.', j: 'on', src: 0 },
-  { q: 'Ontario: can a controlled substance be given under a directive covering several clients?', a: 'No: controlled substances need a direct order', wrong: ['Yes, if the directive is signed', 'Yes, in emergencies only'], why: 'CNO: orders for controlled substances must be direct orders.', j: 'on', src: 0 },
-  { q: 'Alberta: a physician says "use the unit\'s standing order for this." Allowed?', a: 'No: CRNA standards say not to use a standing order', wrong: ['Yes, if it is on file', 'Yes, for non-opioid medications'], why: 'CRNA Medication Management Standards, criterion 1.11.', j: 'ab', src: 0 },
-  { q: 'Alberta: when can you accept a telephone order?', a: 'Only in urgent or emergent situations, with a read-back', wrong: ['Any time the prescriber is busy', 'Never'], why: 'CRNA criterion 1.15: urgent or emergent circumstances, read back to confirm accuracy.', j: 'ab', src: 0 },
-  { q: 'Saskatchewan: when are the "three checks" done?', a: 'Taking from storage, while preparing, just before giving', wrong: ['At start of shift, mid-shift, end of shift', 'Before, during and after documentation'], why: 'CRNS Medication Management Guideline.', j: 'sk', src: 0 },
-  { q: 'Newfoundland and Labrador: may you pre-pour your 0900 meds at 0700 to save time?', a: 'No: pre-pouring isn\'t allowed', wrong: ['Yes, if labelled', 'Yes, if locked in the cart'], why: 'NLCN: pre-poured meds can\'t be checked accurately against the MAR, and they raise the risk of error.', j: 'nl', src: 0 },
-  { q: 'Québec: according to the OIIQ, when do you assess the client\'s clinical condition?', a: 'Throughout the whole administration process', wrong: ['Only before the first dose', 'Only if the client complains'], why: 'OIIQ Principle 1: assess throughout to anticipate and recognize changes.', j: 'qc', src: 0 },
-  { q: 'British Columbia: no pharmacist has verified a medication\'s suitability. What does BCCNM expect?', a: 'Check it yourself: history, allergies, interactions, duplications', wrong: ['Give it: verification is optional', 'Wait until the next day\'s pharmacy round'], why: 'BCCNM Nurses: Medication, standard 12.', j: 'bc', src: 0 },
-  { q: 'Alberta: a medication error harmed the client. What do the standards require?', a: 'Manage the harm, disclose to the client, inform the prescriber', wrong: ['Report only if the client noticed', 'Document only on an incident form'], why: 'CRNA criterion 1.20.', j: 'ab', src: 0 },
-  { q: 'Ontario: what must you report "in a timely manner"?', a: 'Medication errors, near misses and adverse reactions', wrong: ['Only errors that reach the client', 'Only adverse reactions needing treatment'], why: 'CNO Medication standard: safety section.', j: 'on', src: 0 },
-];

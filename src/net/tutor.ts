@@ -8,7 +8,7 @@ export interface TutorAsk { q: string; urls?: string[]; drug?: string }
 
 export const tutorOn = async () => !!(await config());
 
-function deviceId() {
+export function deviceId() {
   const k = 'mycoolnurse.device';
   try {
     let id = localStorage.getItem(k);

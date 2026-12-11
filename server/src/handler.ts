@@ -4,8 +4,9 @@ import { route } from './app.js';
 import { DynamoStore } from './store.js';
 import { CognitoUsers } from './users.js';
 import { answer } from './ai/engine.js';
+import { completeJson } from './ai/json.js';
 
-const deps = { store: new DynamoStore(process.env.TABLE_NAME!), users: new CognitoUsers(process.env.USER_POOL_ID!), answer };
+const deps = { store: new DynamoStore(process.env.TABLE_NAME!), users: new CognitoUsers(process.env.USER_POOL_ID!), answer, json: completeJson };
 
 export async function handler(ev: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> {
   const body = ev.body ? (ev.isBase64Encoded ? Buffer.from(ev.body, 'base64').toString('utf8') : ev.body) : null;

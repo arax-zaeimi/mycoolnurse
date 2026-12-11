@@ -1,12 +1,11 @@
 import { go } from './router';
-import { el, $, actions, shuffle, confetti, countUp } from './dom';
+import { el, $, actions } from './dom';
 import { setScene } from '../engine/gfx';
-import { sfx, buzz } from '../core/fx';
-import { save, persist } from '../core/store';
-import { drug } from './library';
 import { esc } from './html';
-import { JURISDICTIONS, CNA_CODE, ISMP, REPORTING, STD_QUIZ, RETRIEVED, type Jurisdiction } from '../data/standards';
-import { TEST_PLAN, CLIENT_NEEDS, EXAM_FACTS, NCJMM, PHARM_ACTIVITIES, CJ_CASES } from '../data/nclex';
+import { JURISDICTIONS, CNA_CODE, ISMP, REPORTING, RETRIEVED, type Jurisdiction } from '../data/standards';
+import { TEST_PLAN, CLIENT_NEEDS, EXAM_FACTS, NCJMM, PHARM_ACTIVITIES } from '../data/nclex';
+import { DEPT } from '../data/departments';
+import { runSim } from './sim';
 
 type Back = () => void;
 const J = Object.fromEntries(JURISDICTIONS.map((j) => [j.id, j]));
@@ -23,7 +22,7 @@ export function standards(back: Back, jid = 'on') {
           <div class="maple">🍁</div>
           <b>Medication standards across Canada</b>
           <small>From each province's and territory's nursing regulator. Pick yours.</small>
-          <button class="btn sun small" data-a="quiz">🎯 Standards Quiz · ${STD_QUIZ.length} scenarios</button>
+          <button class="btn sun small" data-a="quiz">🎯 Live standards case for <span data-provname></span></button>
         </div>
         <div class="prov scroll-x">${JURISDICTIONS.map((j) => `<button class="prov-b${j.id === jid ? ' on' : ''}" data-a="prov" data-id="${j.id}"><span>${j.flag}</span>${j.short}</button>`).join('')}</div>
         <div class="jur" data-jur></div>
@@ -49,6 +48,7 @@ export function standards(back: Back, jid = 'on') {
     const box = $(view, '[data-jur]');
     const show = (id: string) => {
       box.innerHTML = jurHTML(J[id]);
+      $(view, '[data-provname]').textContent = J[id].name;
       box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap');
     };
     show(jid);
@@ -60,7 +60,7 @@ export function standards(back: Back, jid = 'on') {
         jid = b.dataset.id!;
         show(jid);
       },
-      quiz: () => stdQuiz(() => standards(back, jid)),
+      quiz: () => standardsCase(J[jid], () => standards(back, jid)),
     });
   });
 }
@@ -75,66 +75,14 @@ function jurHTML(j: Jurisdiction) {
     <div class="docs">${j.docs.map((d, i) => `<a href="${esc(d.url)}" target="_blank" rel="noopener"><span>${i + 1}</span><b>${esc(d.title)}</b>${d.date ? `<small>${esc(d.date)}</small>` : ''}<i>↗</i></a>`).join('')}</div>`;
 }
 
-// ─────────────────────── STANDARDS QUIZ ───────────────────────
-export function stdQuiz(back: Back) {
-  const deck = shuffle(STD_QUIZ);
-  let i = 0, right = 0;
-  go((root) => {
-    setScene(null);
-    const view = el(`
-    <section class="screen learn quizzer">
-      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Standards Quiz</h2><span class="count-pill" data-n></span></header>
-      <div class="qbar"><i></i></div>
-      <div class="learn-body scroll" data-q></div>
-    </section>`);
-    root.appendChild(view);
-    const q = $(view, '[data-q]');
-    const draw = () => {
-      $(view, '[data-n]').textContent = `${Math.min(i + 1, deck.length)}/${deck.length}`;
-      $(view, '.qbar i').style.width = `${(i / deck.length) * 100}%`;
-      if (i >= deck.length) return finish();
-      const c = deck[i];
-      const j = J[c.j];
-      const opts = shuffle([{ t: c.a, ok: 1 }, ...c.wrong.map((t) => ({ t, ok: 0 }))]);
-      q.innerHTML = `<div class="scen pop">
-        <div class="scen-tag">${j.flag} ${esc(j.name)}</div>
-        <p class="scen-q">${esc(c.q)}</p>
-        <div class="sopts">${opts.map((o, k) => `<button class="sopt" data-a="ans" data-ok="${o.ok}" style="--i:${k}"><span>${'ABC'[k]}</span>${esc(o.t)}</button>`).join('')}</div>
-        <div class="why" hidden><b></b><p>${esc(c.why)}</p><a href="${esc(j.docs[c.src]?.url)}" target="_blank" rel="noopener">📘 ${esc(j.docs[c.src]?.title)} ↗</a>
-          <button class="btn teal wide" data-a="next">${i + 1 < deck.length ? 'Next scenario ›' : 'See results'}</button></div>
-      </div>`;
-    };
-    const finish = () => {
-      const xp = right * 10;
-      save.xp += xp; persist();
-      q.innerHTML = `<div class="done-card pop"><div class="trophy">${right >= 8 ? '🏆' : right >= 5 ? '🥈' : '📚'}</div>
-        <b class="big-score" data-s>0</b><small>of ${deck.length} correct · +${xp} XP</small>
-        <p class="lead">${right >= 8 ? 'Standards superstar! Your regulator would be proud.' : right >= 5 ? 'Solid! Review the ones you missed.' : 'Every pro started here. Read the sources and try again.'}</p>
-        <div class="row"><button class="btn teal" data-a="again">↻ Again</button><button class="btn violet" data-a="back">Done</button></div></div>`;
-      countUp($(q, '[data-s]'), right, 800);
-      if (right >= 8) { sfx.levelup(); confetti(view, 70); }
-    };
-    draw();
-    actions(view, {
-      back,
-      ans: (b) => {
-        const box = b.closest<HTMLElement>('.scen')!;
-        if (box.classList.contains('answered')) return;
-        box.classList.add('answered');
-        const ok = b.dataset.ok === '1';
-        b.classList.add(ok ? 'right' : 'wrongpick');
-        box.querySelectorAll<HTMLElement>('.sopt').forEach((o) => { if (o.dataset.ok === '1') o.classList.add('right'); });
-        const why = $(box, '.why');
-        $(why, 'b').textContent = ok ? '✓ Correct' : '✗ Not quite';
-        why.classList.toggle('bad', !ok);
-        why.hidden = false;
-        if (ok) { right++; sfx.star(); buzz(12); } else { sfx.wrong(); buzz([30, 40, 30]); }
-        setTimeout(() => why.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
-      },
-      next: () => { i++; draw(); q.scrollTop = 0; },
-      again: () => stdQuiz(back),
-    }, ['ans']);
-  });
+// ─────────────────────── LIVE STANDARDS CASE ───────────────────────
+/**
+ * An AI-written case on medication practice, grounded in this province's regulator pages.
+ * The server reads web pages, not PDFs, so PDF-only documents can't back a quote.
+ */
+function standardsCase(j: Jurisdiction, back: Back) {
+  const urls = j.docs.map((d) => d.url).filter((u) => !/\.pdf($|\?)/i.test(u)).slice(0, 3);
+  go((root) => runSim(root, { dept: DEPT.ms, focus: 'standards', province: j.name, urls: urls.length ? urls : [j.site], label: `${j.flag} ${j.name}`, onExit: back }));
 }
 
 // ─────────────────────── NCLEX LAB ───────────────────────
@@ -157,8 +105,8 @@ export function nclex(back: Back) {
           <a class="ext" href="${TEST_PLAN.url}" target="_blank" rel="noopener">Open the official test plan (PDF) ↗</a></div>
 
         <h3 class="sec-h">🩺 Clinical judgment case studies</h3>
-        <p class="pane-lead">Six steps, one client, the way the NCLEX tests clinical judgment. Every answer cites its source.</p>
-        <div class="cj-list">${CJ_CASES.map((c, i) => `<button class="cj-card" data-a="cj" data-id="${c.id}" style="--i:${i}"><span class="cj-ic">${c.icon}</span><span><b>${esc(c.title)}</b><small>6 steps · ${esc(c.drug)}</small></span><em>${save.best['cj:' + c.id] ? '★'.repeat(save.best['cj:' + c.id]) : '›'}</em></button>`).join('')}</div>
+        <p class="pane-lead">Six steps, one client, the way the NCLEX tests clinical judgment. Each case is written live by AI for your level, with select-all, ordering and single-answer items. Pick a setting:</p>
+        <div class="cj-list">${NGN_UNITS.map((u, i) => `<button class="cj-card" data-a="cj" data-id="${u}" style="--i:${i}"><span class="cj-ic">${DEPT[u].emoji}</span><span><b>${esc(DEPT[u].full)}</b><small>6 steps · new case every time</small></span><em>›</em></button>`).join('')}</div>
 
         <h3 class="sec-h">📊 What the exam covers</h3>
         <div class="donut-wrap">
@@ -193,71 +141,14 @@ export function nclex(back: Back) {
     setTimeout(() => focus(5), 1300);
     actions(view, {
       back,
-      cj: (b) => cjCase(b.dataset.id!, () => nclex(back)),
+      cj: (b) => ngnCase(b.dataset.id!, () => nclex(back)),
       seg: (b) => focus(Number(b.dataset.i)),
     }, ['seg']);
   });
 }
 
-// ─────────────────────── CASE STUDY ───────────────────────
-export function cjCase(id: string, back: Back) {
-  const c = CJ_CASES.find((x) => x.id === id)!;
-  let step = 0, right = 0;
-  go((root) => {
-    setScene(null);
-    const view = el(`
-    <section class="screen learn quizzer">
-      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>${c.icon} Case study</h2><span></span></header>
-      <div class="steps">${NCJMM.map((s, i) => `<i data-st="${i}" title="${esc(s.k)}"><span>${s.icon}</span></i>`).join('')}</div>
-      <div class="learn-body scroll" data-q></div>
-    </section>`);
-    root.appendChild(view);
-    const q = $(view, '[data-q]');
-    const chart = `<div class="chart"><b>${esc(c.title)}</b><p>${esc(c.story)}</p><div class="vitals">${c.data.map((v) => `<div class="vital${v.bad ? ' bad' : ''}"><small>${esc(v.k)}</small><b>${esc(v.v)}</b></div>`).join('')}</div></div>`;
-    const draw = () => {
-      view.querySelectorAll<HTMLElement>('.steps i').forEach((n, k) => { n.classList.toggle('now', k === step); n.classList.toggle('past', k < step); });
-      if (step >= c.steps.length) return finish();
-      const s = c.steps[step];
-      const opts = shuffle([{ t: s.a, ok: 1 }, ...s.wrong.map((t) => ({ t, ok: 0 }))]);
-      q.innerHTML = `${step === 0 ? chart : `<details class="chart-mini"><summary>📋 Client chart</summary>${chart}</details>`}
-        <div class="scen pop"><div class="scen-tag">${NCJMM[s.step].icon} Step ${s.step + 1} · ${esc(NCJMM[s.step].k)}</div>
-        <p class="scen-q">${esc(s.q)}</p>
-        <div class="sopts">${opts.map((o, k) => `<button class="sopt" data-a="ans" data-ok="${o.ok}" style="--i:${k}"><span>${'ABC'[k]}</span>${esc(o.t)}</button>`).join('')}</div>
-        <div class="why" hidden><b></b><p>${esc(s.why)}</p><small class="src-tag">Source: ${esc(s.src)}</small>
-        <button class="btn teal wide" data-a="next">${step + 1 < c.steps.length ? 'Next step ›' : 'Finish case'}</button></div></div>`;
-    };
-    const finish = () => {
-      const stars = right === 6 ? 3 : right >= 4 ? 2 : right >= 2 ? 1 : 0;
-      const key = 'cj:' + c.id;
-      save.best[key] = Math.max(save.best[key] ?? 0, stars);
-      save.xp += right * 15; persist();
-      q.innerHTML = `<div class="done-card pop"><div class="trophy">${'⭐'.repeat(stars) || '📚'}</div>
-        <b class="big-score">${right}/6</b><small>clinical judgment steps · +${right * 15} XP</small>
-        <p class="lead">${stars === 3 ? 'Flawless clinical judgment!' : 'Read the why on each step, then run it again.'}</p>
-        <button class="btn violet wide" data-a="label">📖 Open the ${esc(c.drug)} label</button>
-        <div class="row"><button class="btn teal" data-a="again">↻ Again</button><button class="btn coral" data-a="back">Done</button></div></div>`;
-      if (stars === 3) { sfx.levelup(); confetti(view, 70); } else sfx.star();
-    };
-    draw();
-    actions(view, {
-      back,
-      ans: (b) => {
-        const box = b.closest<HTMLElement>('.scen')!;
-        if (box.classList.contains('answered')) return;
-        box.classList.add('answered');
-        const ok = b.dataset.ok === '1';
-        b.classList.add(ok ? 'right' : 'wrongpick');
-        box.querySelectorAll<HTMLElement>('.sopt').forEach((o) => { if (o.dataset.ok === '1') o.classList.add('right'); });
-        const why = $(box, '.why');
-        $(why, 'b').textContent = ok ? '✓ Sound judgment' : '✗ Rethink this one';
-        why.classList.toggle('bad', !ok);
-        why.hidden = false;
-        if (ok) { right++; sfx.star(); buzz(12); } else { sfx.wrong(); buzz([30, 40, 30]); }
-        setTimeout(() => why.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
-      },
-      next: () => { step++; draw(); q.scrollTop = 0; },
-      again: () => cjCase(id, back),
-      label: () => drug(c.drug, () => cjCase(id, back)),
-    }, ['ans']);
-  });
+// ─────────────────────── LIVE CASE STUDY ───────────────────────
+const NGN_UNITS = ['ms', 'er', 'icu', 'ccu', 'ob', 'peds', 'mh', 'onc'];
+function ngnCase(unit: string, back: Back) {
+  go((root) => runSim(root, { dept: DEPT[unit], focus: 'ngn', onExit: back }));
 }

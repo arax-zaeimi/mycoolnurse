@@ -19,6 +19,10 @@ export function merge(local: SaveData, remote: Partial<SaveData>): SaveData {
     name: local.name || remote.name || '',
     xp: max(local.xp, remote.xp), shifts: max(local.shifts, remote.shifts), smashBest: max(local.smashBest, remote.smashBest),
     best, meds,
+    // The case level is an estimate of skill, not a score: this device's latest wins once it has one.
+    simLevel: local.simLevel || remote.simLevel || 0,
+    simCases: max(local.simCases, remote.simCases),
+    simRecent: local.simRecent?.length ? local.simRecent : remote.simRecent || [],
   };
 }
 

@@ -14,6 +14,7 @@ interface Price { input: number; output: number }
 interface Settings {
   tutorEnabled: boolean; provider: Provider; model: string; effort: Effort; maxTokens: number;
   perMinute: number; guestPerDay: number; userPerDay: number; prices: Record<string, Price>; updatedAt?: string; updatedBy?: string;
+  simEnabled: boolean; simModel: string; simEffort: Effort; simMaxTokens: number; simGuestPerDay: number; simUserPerDay: number;
 }
 interface UsageRow { date: string; provider: string; model: string; questions: number; input: number; output: number; cost: number | null }
 interface Overview { settings: Settings; keys: Record<Provider, boolean>; today: UsageRow[]; me: string }
@@ -95,7 +96,8 @@ async function overview(v: HTMLElement) {
     <header class="ph"><h1>Overview</h1><p>How Nova, the AI tutor, is set up right now.</p></header>
     <div class="tiles">
       <div class="tile"><small>Tutor</small><b>${s.tutorEnabled ? '<span class="dot on"></span>On' : '<span class="dot"></span>Off'}</b><button class="b small" id="tog">${s.tutorEnabled ? 'Switch off' : 'Switch on'}</button></div>
-      <div class="tile"><small>Engine</small><b>${esc(PROVIDERS[s.provider])}</b><code>${esc(s.model)}</code></div>
+      <div class="tile"><small>Live cases</small><b>${s.simEnabled ? '<span class="dot on"></span>On' : '<span class="dot"></span>Off'}</b><button class="b small" id="togsim">${s.simEnabled ? 'Switch off' : 'Switch on'}</button></div>
+      <div class="tile"><small>Engine</small><b>${esc(PROVIDERS[s.provider])}</b><code>${esc(s.model)}</code>${s.simModel ? `<code>cases: ${esc(s.simModel)}</code>` : ''}</div>
       <div class="tile"><small>Questions today</small><b>${num(tq)}</b></div>
       <div class="tile"><small>Cost today (estimate)</small><b>${money(tc)}</b></div>
     </div>
@@ -105,11 +107,15 @@ async function overview(v: HTMLElement) {
       <div class="keys">${(Object.keys(PROVIDERS) as Provider[]).map((p) => `<div class="key ${o.keys[p] ? 'ok' : ''}"><span>${o.keys[p] ? '✓' : '✗'}</span><b>${PROVIDERS[p]}</b><small>${o.keys[p] ? 'Key set' : 'No key yet: see the README, "Set the AI keys"'}</small></div>`).join('')}</div>
     </div>
     <div class="card"><h3>Limits</h3>
-      <div class="kv"><span>Questions per minute per device</span><b>${s.perMinute}</b><span>Questions per day, guest</span><b>${s.guestPerDay}</b><span>Questions per day, signed-in nurse</span><b>${s.userPerDay}</b><span>Max answer length</span><b>${num(s.maxTokens)} tokens</b></div>
+      <div class="kv"><span>Questions per minute per device</span><b>${s.perMinute}</b><span>Questions per day, guest</span><b>${s.guestPerDay}</b><span>Questions per day, signed-in nurse</span><b>${s.userPerDay}</b><span>Max answer length</span><b>${num(s.maxTokens)} tokens</b><span>Live-case AI calls per day, guest</span><b>${s.simGuestPerDay}</b><span>Live-case AI calls per day, signed-in nurse</span><b>${s.simUserPerDay}</b></div>
       ${s.updatedAt ? `<p class="muted small">Last changed ${new Date(s.updatedAt).toLocaleString()} by ${esc(s.updatedBy)}</p>` : ''}
     </div>`;
   $('#tog', v).onclick = async () => {
     try { await api('/admin/settings', { method: 'PUT', body: { tutorEnabled: !s.tutorEnabled } }); toast(s.tutorEnabled ? 'Tutor switched off' : 'Tutor switched on'); route(); }
+    catch (e) { toast(errText(e), true); }
+  };
+  $('#togsim', v).onclick = async () => {
+    try { await api('/admin/settings', { method: 'PUT', body: { simEnabled: !s.simEnabled } }); toast(s.simEnabled ? 'Live cases switched off' : 'Live cases switched on'); route(); }
     catch (e) { toast(errText(e), true); }
   };
 }
@@ -130,7 +136,7 @@ async function engine(v: HTMLElement) {
   const o = await api<Overview>('/admin/overview');
   const s = o.settings;
   v.innerHTML = `
-    <header class="ph"><h1>AI engine</h1><p>Choose which provider and model answers nurses' questions. Changes apply within 30 seconds.</p></header>
+    <header class="ph"><h1>AI engine</h1><p>Choose which provider and model answers nurses' questions and writes the live cases. Changes apply within 30 seconds.</p></header>
     <form class="card form" id="f">
       <h3>Model</h3>
       <div class="seg2">${(Object.keys(PROVIDERS) as Provider[]).map((p) => `<label class="${s.provider === p ? 'on' : ''}"><input type="radio" name="provider" value="${p}" ${s.provider === p ? 'checked' : ''}/><b>${PROVIDERS[p]}</b><small>${o.keys[p] ? 'Key set' : 'No key'}</small></label>`).join('')}</div>
@@ -143,6 +149,14 @@ async function engine(v: HTMLElement) {
         <label>Per minute per device<input name="perMinute" type="number" min="0" value="${s.perMinute}" /></label>
         <label>Per day, guest<input name="guestPerDay" type="number" min="0" value="${s.guestPerDay}" /></label>
         <label>Per day, signed in<input name="userPerDay" type="number" min="0" value="${s.userPerDay}" /></label>
+      </div>
+      <h3>Live cases <small class="muted">The shift's AI-written patient cases. They use the provider above. A case takes about 6 to 10 AI calls.</small></h3>
+      <label>Model for cases<input name="simModel" list="models" value="${esc(s.simModel)}" placeholder="same as Nova: ${esc(s.model)}" autocomplete="off" /><small class="muted">Leave empty to use Nova's model. A larger model writes harder, more realistic expert cases, but slower and at a higher cost.</small></label>
+      <div class="grid3">
+        <label>Effort<select name="simEffort">${(['default', 'low', 'medium', 'high'] as Effort[]).map((e) => `<option ${s.simEffort === e ? 'selected' : ''}>${e}</option>`).join('')}</select></label>
+        <label>Max stage length (tokens)<input name="simMaxTokens" type="number" min="2000" max="32000" value="${s.simMaxTokens}" /></label>
+        <label>Calls per day, guest<input name="simGuestPerDay" type="number" min="0" value="${s.simGuestPerDay}" /></label>
+        <label>Calls per day, signed in<input name="simUserPerDay" type="number" min="0" value="${s.simUserPerDay}" /></label>
       </div>
       <h3>Prices <small class="muted">US$ per million tokens, for the cost estimates. Check them against your provider's price list.</small></h3>
       <table class="tbl prices"><thead><tr><th>Model id</th><th>Input</th><th>Output</th><th></th></tr></thead>
@@ -172,6 +186,8 @@ async function engine(v: HTMLElement) {
     const body = {
       provider: d.get('provider'), model: String(d.get('model')).trim(), effort: d.get('effort'),
       maxTokens: Number(d.get('maxTokens')), perMinute: Number(d.get('perMinute')), guestPerDay: Number(d.get('guestPerDay')), userPerDay: Number(d.get('userPerDay')), prices,
+      simModel: String(d.get('simModel') || '').trim(), simEffort: d.get('simEffort'), simMaxTokens: Number(d.get('simMaxTokens')),
+      simGuestPerDay: Number(d.get('simGuestPerDay')), simUserPerDay: Number(d.get('simUserPerDay')),
     };
     try { await api('/admin/settings', { method: 'PUT', body }); toast('Saved. Nova uses ' + body.model + ' now.'); }
     catch (x) { toast(errText(x), true); }

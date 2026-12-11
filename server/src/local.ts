@@ -7,10 +7,12 @@ import { route } from './app.js';
 import { MemoryStore } from './store.js';
 import { FakeUsers } from './users.js';
 import { answer } from './ai/engine.js';
-import { mockAnswer } from './ai/mock.js';
+import { mockAnswer, mockJson } from './ai/mock.js';
+import { completeJson } from './ai/json.js';
 
 process.env.DEV_AUTH = '1';
-const deps = { store: new MemoryStore(), users: new FakeUsers(), answer: process.env.MOCK_LLM === '1' ? mockAnswer : answer };
+const mock = process.env.MOCK_LLM === '1';
+const deps = { store: new MemoryStore(), users: new FakeUsers(), answer: mock ? mockAnswer : answer, json: mock ? mockJson : completeJson };
 const port = Number(process.env.PORT || 8787);
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 

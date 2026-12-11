@@ -7,6 +7,8 @@ export const SOURCE_HOSTS = [
   // Canadian nursing regulators
   'cno.org', 'oiiq.org', 'bccnm.ca', 'nurses.ab.ca', 'crns.ca', 'crnm.mb.ca', 'nanb.nb.ca',
   'nsnmr.ca', 'crnpei.ca', 'nlcn.ca', 'cnnn.ca', 'yukonnurses.ca',
+  // BCcampus open textbooks (CC BY 4.0), e.g. Clinical Procedures for Safer Patient Care
+  'opentextbc.ca',
 ];
 
 export function isOfficialUrl(raw: string): boolean {
@@ -75,6 +77,9 @@ export function fetchPage(url: string): Promise<Doc | null> {
     const r = await get(url);
     // Redirects are followed, so check where we ended up is still an official site.
     if (!r.ok || (r.url && !isOfficialUrl(r.url))) return null;
+    // Only web pages: a PDF read as text is noise the AI could "quote".
+    const type = r.headers.get('content-type') || '';
+    if (type && !/html|text\/plain/i.test(type)) return null;
     const html = await r.text();
     const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || url).replace(/\s+/g, ' ').trim();
     const text = htmlToText(html).slice(0, MAX_PAGE);
