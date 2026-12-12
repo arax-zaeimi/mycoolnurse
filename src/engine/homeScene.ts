@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SceneCtl, glowTexture, particleTex } from './gfx';
-import { Nurse, Mood, makePill } from './mascot';
+import { Mood, makePill } from './mascot';
+import { makeNurse } from './modelNurse';
 
 interface Orbiter { o: THREE.Object3D; r: number; speed: number; phase: number; y: number; spin: THREE.Vector3 }
 
@@ -8,7 +9,7 @@ interface Orbiter { o: THREE.Object3D; r: number; speed: number; phase: number; 
 export class HomeScene implements SceneCtl {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-  nurse = new Nurse();
+  nurse = makeNurse();
   /** 0 = nurse centered; positive values push the nurse up the screen. */
   lift = 0.9;
   dist = 9;

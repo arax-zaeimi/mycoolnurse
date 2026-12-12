@@ -4,6 +4,7 @@
 //   POST /sim/next    starts writing the next stage (or the debrief) from the answers so far
 //   POST /sim/answer  grades the current question and moves the difficulty level
 //   POST /sim/poll    the result of whatever the AI is working on for this case
+//   POST /sim/seen    the nurse has reached the patient: the answer clock starts now (the 3D ward)
 //
 // The AI can take longer than one web request may last (API Gateway stops at 30 s, and a
 // reasoning model planning an expert case can take a minute). So the AI work runs as a
@@ -20,7 +21,7 @@ import { getKeys } from '../keys.js';
 import { fetchLabel, fetchPage, isOfficialUrl, type Doc } from '../sources.js';
 import { AiError } from '../ai/types.js';
 import { adapt, clampLevel, expectedSeconds, paceOf, pointsFor, tierOf, trendOf, type Pace } from '../sim/levels.js';
-import { unitById, PROCEDURES, FOCUS, type Focus } from '../sim/catalog.js';
+import { unitById, PROCEDURES, FOCUS, CASTS, type Focus } from '../sim/catalog.js';
 import { SIM_SYSTEM, planPrompt, stagePrompt, gradePrompt } from '../sim/prompt.js';
 import {
   PLAN_SCHEMA, STAGE_SCHEMA, GRADE_SCHEMA, cleanPlan, cleanStage, cleanGrade, shuffleQuestion, gradeFixed,
@@ -40,6 +41,8 @@ interface Turn {
   servedAt: number;
   evidence: { title: string; url: string; quote: string }[];
   answer?: string; score?: number; seconds?: number; pace?: Pace;
+  /** The clock was restarted by /sim/seen (allowed once per stage). */
+  seen?: boolean;
 }
 type JobKind = 'plan' | 'stage' | 'grade';
 interface Job {
@@ -51,6 +54,8 @@ interface Job {
 }
 interface Sim {
   id: string; owner: string; unit: string; focus: Focus; province?: string; urls: string[];
+  /** A key of CASTS: the patient must match the 3D character in the bed. */
+  cast?: string;
   level: number; startLevel: number; points: number; plan: Plan | null; turns: Turn[]; done: boolean; createdAt: string;
   job: Job | null;
 }
@@ -175,10 +180,11 @@ export const start: Handler = async (req, caller, deps) => {
   const province = typeof b.province === 'string' ? b.province.slice(0, 40) : undefined;
   const avoid = (Array.isArray(b.avoid) ? b.avoid : []).filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 80)).slice(0, 6);
   const level = clampLevel(Number(b.level) || 2);
+  const cast = typeof b.cast === 'string' && b.cast in CASTS ? b.cast : undefined;
   const stop = await limited(req, caller, owner, s, deps.store);
   if (stop) return stop;
   const sim: Sim = {
-    id: randomUUID(), owner, unit: unit.id, focus, province, urls, level, startLevel: level, points: 0,
+    id: randomUUID(), owner, unit: unit.id, focus, province, urls, cast, level, startLevel: level, points: 0,
     plan: null, turns: [], done: false, createdAt: new Date().toISOString(), job: null,
   };
   await launch(deps, sim, { kind: 'plan', avoid });
@@ -233,6 +239,23 @@ export const poll: Handler = async (req, caller, deps) => {
   return (await jobReply(deps.store, sim)) || err(409, 'nothing_pending');
 };
 
+/**
+ * In the 3D ward a stage can be ready while the nurse is busy with another patient. The app
+ * says when the nurse reaches this one, and the answer clock starts then. Once per stage,
+ * and only before answering, so it can't be used to rewind the clock.
+ */
+export const seen: Handler = async (req, caller, deps) => {
+  const { b, owner } = await ready(req, caller, deps.store);
+  const sim = await load(deps.store, b.id, owner);
+  if (!isSim(sim)) return sim;
+  const last = sim.turns[sim.turns.length - 1];
+  if (!last?.stage.question || last.answer !== undefined || last.seen || sim.job) return err(409, 'nothing_to_see');
+  last.servedAt = Date.now();
+  last.seen = true;
+  await deps.store.putSim(sim.id, sim, TTL_SEC);
+  return ok({ ok: true });
+};
+
 // ── The background job ──
 
 /** Does the AI work a case is waiting for, and records the result (or the error) on the case. */
@@ -252,7 +275,7 @@ export async function runJob(deps: Deps, id: string): Promise<void> {
     };
 
     if (job.kind === 'plan') {
-      const plan = cleanPlan(await call('sim_plan', PLAN_SCHEMA, planPrompt({ unit, focus: sim.focus, level: sim.level, province: sim.province, avoid: job.avoid || [] })));
+      const plan = cleanPlan(await call('sim_plan', PLAN_SCHEMA, planPrompt({ unit, focus: sim.focus, level: sim.level, province: sim.province, avoid: job.avoid || [], cast: sim.cast ? CASTS[sim.cast] : undefined })));
       if (!plan) throw new AiError('failed', 'the plan came back incomplete');
       if (sim.focus === 'ngn') plan.stages_planned = 6;
       sim.plan = plan;

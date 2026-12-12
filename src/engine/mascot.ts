@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mesh, toon } from './gfx';
 
-export type Mood = 'idle' | 'wave' | 'walk' | 'cheer' | 'oops' | 'think';
+export type Mood = 'idle' | 'wave' | 'walk' | 'run' | 'cheer' | 'oops' | 'think';
 
 const INK = 0x1b1446;
 
@@ -184,7 +184,8 @@ export class Nurse {
         hz = -0.12;
         openMouth = true;
         break;
-      case 'walk': {
+      case 'walk':
+      case 'run': {
         const s = Math.sin(t * 13);
         lL = s * 0.65; lR = -s * 0.65;
         axL = -s * 0.55; axR = s * 0.55;

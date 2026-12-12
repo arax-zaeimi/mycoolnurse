@@ -29,18 +29,19 @@ Questions
 Evolution
 - Each stage follows from the nurse's previous answers: if they chose well, the intended effect shows; if not, the realistic consequence shows. The case may turn, deteriorate, improve or reveal the hidden problem gradually.
 - Stability is 0 to 100 and must match the picture you describe.
+- "patient_says" is what the patient tells the nurse at this moment if spoken to, in their own voice: lay words, real worries, the cues a patient would give or hide ("" when they cannot speak). It must fit the narrative and the vitals.
 - When the planned decision points are used up, or the case reaches a natural end, set "question" to null and write the "debrief". Otherwise "debrief" is null.
 
 Never reveal the hidden course or the answer in the narrative, the data or the question.`;
 
-export function planPrompt(o: { unit: Unit; focus: Focus; level: number; province?: string; avoid: string[] }): string {
+export function planPrompt(o: { unit: Unit; focus: Focus; level: number; province?: string; avoid: string[]; cast?: string }): string {
   const t = tierOf(o.level);
   return `Plan a new case.
 
 Unit: ${o.unit.name}. ${o.unit.scene}
 Kind of case: ${FOCUS[o.focus]}
 ${o.province ? `Province or territory for practice standards: ${o.province}.\n` : ''}Difficulty: tier ${t.n} of 5 (${t.name}). ${t.brief}
-${o.avoid.length ? `The nurse recently had cases about: ${o.avoid.join('; ')}. Choose a clearly different problem.\n` : ''}
+${o.cast ? `The patient must be ${o.cast}: the nurse sees them in the bed.\n` : ''}${o.avoid.length ? `The nurse recently had cases about: ${o.avoid.join('; ')}. Choose a clearly different problem.\n` : ''}
 Pick the drugs central to the case (generic names, up to 5): the server will fetch their official labels for the following stages. Pick up to 2 procedure pages from this list if a procedure matters, by id:
 ${PROCEDURE_LIST}
 
@@ -55,6 +56,7 @@ export function stagePrompt(o: { unit: Unit; focus: Focus; plan: Plan; level: nu
   const history = o.turns.map((x, i) => {
     const q = x.stage.question;
     const lines = [`Stage ${i + 1} (${x.stage.time}, stability ${x.stage.status.stability}): ${x.stage.narrative}`];
+    if (x.stage.patientSays) lines.push(`The patient said: "${x.stage.patientSays}"`);
     if (x.stage.vitals.length) lines.push('Vitals: ' + x.stage.vitals.map((v) => `${v.label} ${v.value}`).join(', '));
     if (x.stage.data.length) lines.push('Data: ' + x.stage.data.map((d) => `${d.label}: ${d.value}`).join('; '));
     if (q) {

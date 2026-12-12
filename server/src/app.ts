@@ -20,6 +20,7 @@ const ROUTES: Route[] = [
   { method: 'POST', path: '/sim/next', access: 'anyone', handler: sim.next },
   { method: 'POST', path: '/sim/answer', access: 'anyone', handler: sim.answer },
   { method: 'POST', path: '/sim/poll', access: 'anyone', handler: sim.poll },
+  { method: 'POST', path: '/sim/seen', access: 'anyone', handler: sim.seen },
   { method: 'GET', path: '/me/progress', access: 'nurse', handler: getProgress },
   { method: 'PUT', path: '/me/progress', access: 'nurse', handler: putProgress },
   { method: 'GET', path: '/admin/overview', access: 'admin', handler: admin.overview },

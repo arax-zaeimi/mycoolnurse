@@ -13,7 +13,8 @@ export interface SimCase {
 }
 export interface SimRow { label: string; value: string; flag: Flag; kind?: string }
 export interface SimStage {
-  time: string; narrative: string; status: { stability: number; trend: 'better' | 'same' | 'worse' };
+  /** patientSays: what the patient tells the nurse now if spoken to ("" if they can't speak). */
+  time: string; narrative: string; patientSays: string; status: { stability: number; trend: 'better' | 'same' | 'worse' };
   vitals: SimRow[]; data: SimRow[];
   question: null | { type: QType; prompt: string; ncjmm: string; options: string[]; unit: string; expectedSeconds: number };
   debrief: null | { outcome: string; summary: string; strengths: string[]; gaps: string[]; pearls: string[] };
@@ -59,9 +60,12 @@ async function call<T>(path: string, body: Record<string, unknown>): Promise<T> 
   return r as T;
 }
 
-export const startCase = (o: { unit: string; focus: Focus; level: number; province?: string; urls?: string[]; avoid?: string[] }) => call<SimCase>('/sim/start', o);
+/** `cast`: the patient must match the 3D character in the bed (a key the server knows, e.g. 'older-man'). */
+export const startCase = (o: { unit: string; focus: Focus; level: number; province?: string; urls?: string[]; avoid?: string[]; cast?: string }) => call<SimCase>('/sim/start', o);
 export const nextStage = (id: string) => call<SimNext>('/sim/next', { id });
 export const sendAnswer = (id: string, answer: AnswerIn) => call<SimAnswer>('/sim/answer', { id, answer });
+/** The nurse has reached this patient: the answer clock starts now (a stage can wait while they're busy elsewhere). */
+export const markSeen = (id: string) => post<{ ok: true }>('/sim/seen', { id }).catch(() => {});
 
 /** What to tell the nurse when a call fails. */
 export const SIM_ERRORS: Record<string, string> = {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SceneCtl, mesh, toon, glowTexture, particleTex, canvasTexture, disposeTree } from './gfx';
-import { Nurse } from './mascot';
+import { makeNurse } from './modelNurse';
 import type { Dept } from '../data/departments';
 
 export type BedStatus = 'calm' | 'crisis' | 'stable';
@@ -85,7 +85,7 @@ class Ecg {
 export class UnitScene implements SceneCtl {
   scene = new THREE.Scene();
   camera = new THREE.OrthographicCamera(-5, 5, 10, -10, 0.1, 100);
-  nurse = new Nurse();
+  nurse = makeNurse();
   beds: Bed[] = [];
   margins = { top: 150, bottom: 120 };
   onBedTap?: (i: number) => void;
