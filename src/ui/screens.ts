@@ -10,6 +10,7 @@ import { DEPTS, DEPT, UNIT_LABEL } from '../data/departments';
 import { save, persist, resetSave, levelInfo, isMet } from '../core/store';
 import { sfx, buzz } from '../core/fx';
 import { runSim, chooseStart } from './sim';
+import { runWard } from './ward';
 import type { Focus } from '../net/sim';
 import { runSmash } from '../game/smash';
 import { library, drug } from './library';
@@ -177,7 +178,9 @@ export function depts(focus: Focus = 'clinical') {
 
 // ─────────────────────── SHIFT (live AI cases) ───────────────────────
 export function shift(deptId: string, focus: Focus = 'clinical') {
-  go((root) => runSim(root, { dept: DEPT[deptId], focus, onExit: () => home() }));
+  // Clinical shifts play in the realistic 3D unit; `?ward=classic` keeps the one-patient view.
+  const classic = focus !== 'clinical' || new URLSearchParams(location.search).get('ward') === 'classic';
+  go((root) => (classic ? runSim : runWard)(root, { dept: DEPT[deptId], focus, onExit: () => home() }));
 }
 
 // ─────────────────────── SMASH ───────────────────────

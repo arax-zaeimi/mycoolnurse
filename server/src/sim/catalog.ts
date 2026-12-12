@@ -17,6 +17,14 @@ export const UNITS: Unit[] = [
 ];
 export const unitById = (id: string) => UNITS.find((u) => u.id === id);
 
+/**
+ * Who the patient must be, when the app shows them as a 3D character: the case has to match
+ * the model in the bed. The app sends a key, never free text, so it can't steer the prompt.
+ */
+export const CASTS: Record<string, string> = {
+  'older-man': 'a man aged 60 to 85',
+};
+
 export type Focus = 'clinical' | 'pharm' | 'ngn' | 'standards';
 export const FOCUS: Record<Focus, string> = {
   clinical: 'A full clinical-judgment case: assessment, interpretation of data, prioritisation, interventions, escalation and evaluation, with medication questions where they arise naturally.',

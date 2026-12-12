@@ -31,6 +31,7 @@ export const PLAN_SCHEMA = obj({
 export const STAGE_SCHEMA = obj({
   time: { ...str, description: '24-hour clock time of this stage, e.g. "0315"' },
   narrative: { ...str, description: 'What happens now, as the nurse sees it at the bedside. At most 120 words.' },
+  patient_says: { ...str, description: 'What the patient tells the nurse right now if the nurse talks to them: their own words, first person, 1 to 3 short sentences, with the cues a real patient would give (symptoms, worries, what they did). "" if they cannot speak.' },
   status: obj({ stability: { ...int, description: '0 = arresting, 100 = completely stable' }, trend: { type: 'string', enum: ['better', 'same', 'worse'] } }),
   vitals: arr(obj({ label: str, value: str, flag: { type: 'string', enum: FLAGS } })),
   data: { ...arr(obj({ kind: { type: 'string', enum: KINDS }, label: str, value: str, flag: { type: 'string', enum: FLAGS } })), description: 'New labs, ABG, rhythm, imaging, assessment findings, device readings, orders or MAR entries for this stage' },
@@ -78,7 +79,7 @@ export interface Question {
 }
 export interface Debrief { outcome: string; summary: string; strengths: string[]; gaps: string[]; pearls: string[]; evidence: Cite[] }
 export interface Stage {
-  time: string; narrative: string; status: { stability: number; trend: 'better' | 'same' | 'worse' };
+  time: string; narrative: string; patientSays: string; status: { stability: number; trend: 'better' | 'same' | 'worse' };
   vitals: Row[]; data: (Row & { kind: (typeof KINDS)[number] })[];
   question: Question | null; debrief: Debrief | null;
 }
@@ -113,7 +114,7 @@ export function cleanStage(x: unknown): Stage | null {
   if (!g || !s(g.narrative)) return null;
   const st = g.status || ({} as Stage['status']);
   const stage: Stage = {
-    time: s(g.time, 10), narrative: s(g.narrative, 1500),
+    time: s(g.time, 10), narrative: s(g.narrative, 1500), patientSays: s((g as unknown as { patient_says?: unknown }).patient_says, 600),
     status: { stability: Math.min(100, Math.max(0, Math.round(Number(st.stability)))) || 0, trend: pick(st.trend, ['better', 'same', 'worse'] as const, 'same') },
     vitals: list(g.vitals, row, 12),
     data: list(g.data, (r) => { const o = row(r); return o ? { ...o, kind: pick((r as { kind: string }).kind, KINDS, 'note') } : null; }, 16),
@@ -202,7 +203,7 @@ export function describeAnswer(q: Question, a: AnswerIn): string {
 export function publicStage(st: Stage) {
   const q = st.question;
   return {
-    time: st.time, narrative: st.narrative, status: st.status, vitals: st.vitals, data: st.data,
+    time: st.time, narrative: st.narrative, patientSays: st.patientSays || '', status: st.status, vitals: st.vitals, data: st.data,
     question: q ? { type: q.type, prompt: q.prompt, ncjmm: q.ncjmm, options: q.options.map((o) => o.text), unit: q.calc?.unit || '', expectedSeconds: q.expected_seconds } : null,
     debrief: st.debrief ? { outcome: st.debrief.outcome, summary: st.debrief.summary, strengths: st.debrief.strengths, gaps: st.debrief.gaps, pearls: st.debrief.pearls } : null,
   };

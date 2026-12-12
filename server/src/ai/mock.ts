@@ -20,7 +20,7 @@ export const mockJson: JsonFn = async (_keys, e, a) => {
   if (a.name === 'sim_plan') {
     return { ...base, data: {
       title: 'Quiet on the monitor', setting: 'ICU bed 4, night shift, 0300',
-      patient: { name: 'Test Patient', age: 68, sex: 'female', weight_kg: 72, allergies: 'None known', code_status: 'Full code', background: 'Day 2 after a bowel resection, admitted to ICU for septic shock.' },
+      patient: { name: 'Test Patient', age: 68, sex: /must be a man/.test(a.prompt) ? 'male' : 'female', weight_kg: 72, allergies: 'None known', code_status: 'Full code', background: 'Day 2 after a bowel resection, admitted to ICU for septic shock.' },
       handover: 'S: on norepinephrine. B: bowel resection. A: MAP 66. R: wean as tolerated.', hidden_course: 'Evolving septic shock.',
       drugs: ['norepinephrine'], procedures: [], stages_planned: 3,
     } };
@@ -31,6 +31,7 @@ export const mockJson: JsonFn = async (_keys, e, a) => {
   const quote = a.docs[0]?.text.split(/(?<=\.)\s/).find((x) => x.length > 40)?.slice(0, 120) || '';
   return { ...base, data: {
     time: `03${String(15 + n * 10).padStart(2, '0')}`, narrative: `[test stage ${n + 1}] MAP drifts down; the patient is cool and mottled.`,
+    patient_says: n === 0 ? 'I feel cold, and a bit dizzy when I lift my head.' : 'Everything feels far away…',
     status: { stability: 60 - n * 5, trend: 'worse' },
     vitals: [{ label: 'MAP', value: '58 mmHg', flag: 'low' }, { label: 'HR', value: '118', flag: 'high' }],
     data: [{ kind: 'lab', label: 'Lactate', value: '4.2 mmol/L', flag: 'high' }],

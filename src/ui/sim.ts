@@ -12,8 +12,9 @@ import { el, $, actions, confetti, countUp } from './dom';
 import { esc } from './html';
 import {
   startCase, nextStage, sendAnswer, SimError, SIM_ERRORS,
-  type Focus, type SimCase, type SimNext, type SimAnswer, type SimStage, type AnswerIn, type SimRow, type Quote,
+  type Focus, type SimCase, type SimNext, type SimAnswer, type SimStage, type AnswerIn, type SimRow,
 } from '../net/sim';
+import { QuestionCard, feedbackHTML, quotesHTML, KIND_ICON } from './caseQuestion';
 
 export interface SimOpts {
   dept: Dept;
@@ -28,8 +29,6 @@ export interface SimOpts {
 const BED = 2;
 const TIER_NAMES = ['Novice', 'Advanced beginner', 'Competent', 'Proficient', 'Expert'];
 const tierName = (lv: number) => TIER_NAMES[Math.min(4, Math.max(0, Math.round(lv) - 1))];
-const KIND_ICON: Record<string, string> = { lab: '🧪', abg: '🫧', ecg: '📈', imaging: '🩻', assessment: '🩺', device: '🖥️', order: '📝', mar: '💊', note: '🗒️' };
-const TYPE_LABEL: Record<string, string> = { single: 'Choose the best answer', multi: 'Select all that apply', order: 'Put in priority order (first at the top)', calc: 'Calculate', free: 'Write your answer' };
 const FOCUS_LABEL: Record<Focus, string> = { clinical: 'Clinical judgment', pharm: 'Pharmacology & calcs', ngn: 'NCLEX case study', standards: 'Practice standards' };
 
 /** Where nurses start, before the level adapts to them. */
@@ -62,10 +61,8 @@ export function runSim(root: HTMLElement, o: SimOpts) {
   let c: SimCase | null = null;
   let stage: SimStage | null = null;
   let n = 0;
-  let shownAt = 0, clock = 0;
+  let card: QuestionCard | null = null;
   let pending: Promise<SimNext> | null = null; // the next stage, fetched while the nurse reads the feedback
-  let order: number[] = [];
-  let picked = new Set<number>();
 
   const hud = () => {
     $(view, '[data-tier]').textContent = `Level ${level.toFixed(1)} · ${tierName(level)}`;
@@ -150,74 +147,21 @@ export function runSim(root: HTMLElement, o: SimOpts) {
     const s = stage!;
     bedState(s.status.stability);
     if (s.status.trend === 'worse') { sfx.alarm(); buzz(20); }
-    const q = s.question!;
-    order = q.options.map((_, i) => i);
-    picked = new Set();
     body.innerHTML = `
       ${stageHead(s)}
       <p class="narr">${esc(s.narrative)}</p>
       ${s.vitals.length ? `<div class="vgrid">${s.vitals.map((v) => `<div class="vt f-${v.flag}"><small>${esc(v.label)}</small><b>${esc(v.value)}</b></div>`).join('')}</div>` : ''}
       ${s.data.length ? `<div class="dlist">${rows(s.data)}</div>` : ''}
       <details class="pt-mini"><summary>📋 ${esc(c!.patient.name)}: chart & handover</summary><p>${esc(c!.patient.background)}</p><p><b>Allergies:</b> ${esc(c!.patient.allergies)} · ${esc(c!.patient.codeStatus)} · ${c!.patient.weightKg} kg</p><p>${esc(c!.handover)}</p></details>
-      <div class="qbox" data-q>
-        <div class="qtag"><span>${esc(q.ncjmm)}</span><em data-clock>0 s</em></div>
-        <p class="qp">${esc(q.prompt)}</p>
-        <small class="qtype">${TYPE_LABEL[q.type]}</small>
-        <div class="qin">${inputHTML()}</div>
-        <button class="btn sun wide" data-a="submit" disabled>Submit</button>
-      </div>`;
+`;
+    card?.stop();
+    card = new QuestionCard(s.question!, submit);
+    body.appendChild(card.el);
     top();
-    shownAt = performance.now();
-    clearInterval(clock);
-    clock = window.setInterval(() => {
-      const t = $(view, '[data-clock]');
-      if (t) t.textContent = `${Math.round((performance.now() - shownAt) / 1000)} s`;
-    }, 1000);
-    canSubmit();
   }
 
-  function inputHTML() {
-    const q = stage!.question!;
-    if (q.type === 'single' || q.type === 'multi') {
-      return q.options.map((t, i) => `<button class="sopt${q.type === 'multi' ? ' multi' : ''}" data-a="opt" data-i="${i}"><span>${q.type === 'multi' ? '☐' : 'ABCDEFGH'[i]}</span>${esc(t)}</button>`).join('');
-    }
-    if (q.type === 'order') {
-      return `<ol class="ord">${order.map((i, k) => `<li><span class="on">${k + 1}</span><p>${esc(q.options[i])}</p><span class="mv"><button data-a="up" data-k="${k}" aria-label="Move up" ${k ? '' : 'disabled'}>▲</button><button data-a="down" data-k="${k}" aria-label="Move down" ${k < order.length - 1 ? '' : 'disabled'}>▼</button></span></li>`).join('')}</ol>`;
-    }
-    if (q.type === 'calc') return `<label class="calc"><input data-calc type="text" inputmode="decimal" placeholder="Your answer" autocomplete="off" /><b>${esc(q.unit)}</b></label>`;
-    return `<textarea data-free rows="5" maxlength="1200" placeholder="Write it as you would say or chart it…"></textarea>`;
-  }
-
-  function canSubmit() {
-    const q = stage?.question;
-    const b = $<HTMLButtonElement>(view, '[data-a="submit"]');
-    if (!q || !b) return;
-    const ready = q.type === 'single' || q.type === 'multi' ? picked.size > 0
-      : q.type === 'calc' ? Number.isFinite(parseFloat(($<HTMLInputElement>(view, '[data-calc]')?.value || '').replace(',', '.')))
-      : q.type === 'free' ? ($<HTMLTextAreaElement>(view, '[data-free]')?.value.trim().length || 0) > 10
-      : true;
-    b.disabled = !ready;
-  }
-
-  function collect(): AnswerIn {
-    const q = stage!.question!;
-    switch (q.type) {
-      case 'single': return { choice: [...picked][0] };
-      case 'multi': return { choices: [...picked] };
-      case 'order': return { order };
-      case 'calc': return { value: parseFloat($<HTMLInputElement>(view, '[data-calc]').value.replace(',', '.')) };
-      default: return { text: $<HTMLTextAreaElement>(view, '[data-free]').value.trim() };
-    }
-  }
-
-  async function submit() {
-    const a = collect();
-    clearInterval(clock);
-    const box = $(view, '[data-q]');
-    box.classList.add('sent');
-    const btn = $<HTMLButtonElement>(box, '[data-a="submit"]');
-    btn.disabled = true;
-    btn.textContent = stage!.question!.type === 'free' ? 'Grading your answer…' : 'Checking…';
+  async function submit(a: AnswerIn) {
+    card!.sending(true);
     try {
       const r = await sendAnswer(c!.id, a);
       // The next stage starts being written now, while the nurse reads the rationale.
@@ -225,9 +169,7 @@ export function runSim(root: HTMLElement, o: SimOpts) {
       pending.catch(() => {});
       feedback(a, r);
     } catch (e) {
-      box.classList.remove('sent');
-      btn.disabled = false;
-      btn.textContent = 'Submit';
+      card!.sending(false);
       const code = e instanceof SimError ? e.code : 'network';
       if (code === 'case_gone') return failed(e, newCase);
       toast(SIM_ERRORS[code] || 'Couldn\'t send that. Try again.');
@@ -241,39 +183,9 @@ export function runSim(root: HTMLElement, o: SimOpts) {
     shiftPoints += r.points;
     hud();
     persist();
-    const verdict = r.score >= 0.99 ? ['good', '✓ Spot on'] : r.score >= 0.5 ? ['part', '◐ Partly right'] : ['bad', '✗ Not this time'];
     if (r.score >= 0.99) { sfx.correct(); buzz(25); scene.nurse.setMood('cheer', 1.4); } else if (r.score >= 0.5) sfx.star(); else { sfx.wrong(); buzz([40, 60, 40]); scene.nurse.setMood('oops', 1.4); }
-    // Mark the options.
-    const mine = new Set(a.choices ?? (a.choice !== undefined ? [a.choice] : []));
-    const opts = q.type === 'order'
-      ? `<ol class="ord done">${r.correct.map((i, k) => `<li class="${(a.order || [])[k] === i ? 'ok' : 'no'}"><span class="on">${k + 1}</span><p>${esc(q.options[i])}<small>${esc(r.whys[i] || '')}</small></p></li>`).join('')}</ol>
-         <small class="note">The correct order. Green: where you had it right.</small>`
-      : q.options.length ? q.options.map((t, i) => {
-        const right = r.correct.includes(i), chose = mine.has(i);
-        return `<div class="fopt ${right ? 'right' : ''} ${chose && !right ? 'wrongpick' : ''} ${chose ? 'chose' : ''}"><b>${right ? '✓' : chose ? '✗' : '·'} ${esc(t)}${chose ? ' <em class="you">your pick</em>' : right && q.type === 'multi' ? ' <em class="you miss">missed</em>' : ''}</b><small>${esc(r.whys[i] || '')}</small></div>`;
-      }).join('') : '';
-    const calc = q.type === 'calc' && r.calc ? `<div class="fopt right"><b>✓ ${r.calc.answer} ${esc(r.calc.unit)}</b><small>You answered ${a.value} ${esc(r.calc.unit)}.</small></div>` : '';
-    const free = q.type === 'free' ? `<div class="fopt chose"><b>Your answer</b><small>${esc(a.text || '')}</small></div>
-      ${r.feedback ? `<p class="fb">${esc(r.feedback)}</p>` : ''}${r.missed.length ? `<ul class="missed">${r.missed.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
-      ${r.rubric ? `<details class="rubric"><summary>What a complete answer covers</summary><p>${esc(r.rubric)}</p></details>` : ''}` : '';
-    const lvMove = r.level > r.levelBefore ? `<span class="up">▲ Level ${r.level.toFixed(1)}: harder cases ahead</span>` : r.level < r.levelBefore ? `<span class="down">▼ Level ${r.level.toFixed(1)}: clearer cues next</span>` : `<span>Level ${r.level.toFixed(1)}</span>`;
-    const box = $(view, '[data-q]');
-    box.outerHTML = `
-      <div class="fbox ${verdict[0]}">
-        <div class="fhead"><b>${verdict[1]}</b><span class="pts">+${r.points}</span></div>
-        <div class="fmeta"><span>⏱ ${r.seconds} s ${r.pace === 'fast' ? '· fast ⚡' : r.pace === 'slow' ? '· slow' : ''}</span>${lvMove}</div>
-        <p class="qp small">${esc(q.prompt)}</p>
-        ${opts}${calc}${free}
-        ${r.teaching ? `<div class="teach"><small>🧠 Take-away</small><p>${esc(r.teaching)}</p></div>` : ''}
-        ${quotes(r.evidence)}
-        <button class="btn teal wide" data-a="continue">Continue ›</button>
-      </div>`;
+    $(view, '[data-q]').outerHTML = feedbackHTML(q, a, r);
     setTimeout(() => $(view, '.fbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
-  }
-
-  function quotes(list: Quote[]) {
-    if (!list.length) return `<p class="src-none">No official quote backs this rationale: it was written by the AI. Check it against the product monograph, your regulator's standards and your hospital policy.</p>`;
-    return `<div class="srcs"><small>📖 From the official sources</small>${list.map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener"><q>${esc(x.quote)}</q><span>${esc(x.title)} ↗</span></a>`).join('')}</div>`;
   }
 
   // ── The end of a case ──
@@ -312,7 +224,7 @@ export function runSim(root: HTMLElement, o: SimOpts) {
         ${d.strengths.length ? `<div class="dsec good"><small>💪 You did well</small><ul>${li(d.strengths)}</ul></div>` : ''}
         ${d.gaps.length ? `<div class="dsec gap"><small>🎯 To sharpen</small><ul>${li(d.gaps)}</ul></div>` : ''}
         ${d.pearls.length ? `<div class="dsec pearl"><small>💎 Clinical pearls</small><ul>${li(d.pearls)}</ul></div>` : ''}
-        ${r.evidence?.length ? quotes(r.evidence) : ''}
+        ${r.evidence?.length ? quotesHTML(r.evidence) : ''}
         ${sum.sources.length ? `<div class="srcs list"><small>Official sources used in this case</small>${sum.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener"><span>${esc(s.title)} ↗</span></a>`).join('')}</div>` : ''}
         <p class="disclaimer">AI-written case for learning. Real patients: follow your orders, the product monograph, your regulator's standards and your hospital's policies.</p>
         <button class="btn big teal wide" data-a="again">Next patient ›</button>
@@ -335,36 +247,12 @@ export function runSim(root: HTMLElement, o: SimOpts) {
     take: () => showNext(),
     continue: () => showNext(),
     again: () => newCase(),
-    submit: () => submit(),
-    opt: (b) => {
-      const q = stage!.question!;
-      const i = Number(b.dataset.i);
-      if (q.type === 'single') picked = new Set([i]);
-      else if (picked.has(i)) picked.delete(i); else picked.add(i);
-      view.querySelectorAll<HTMLElement>('.sopt').forEach((x) => {
-        const on = picked.has(Number(x.dataset.i));
-        x.classList.toggle('on', on);
-        if (q.type === 'multi') x.querySelector('span')!.textContent = on ? '☑' : '☐';
-      });
-      canSubmit();
-    },
-    up: (b) => move(Number(b.dataset.k), -1),
-    down: (b) => move(Number(b.dataset.k), 1),
-  }, ['opt']);
-  view.addEventListener('input', canSubmit);
-  view.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target as HTMLElement).matches('[data-calc]')) $<HTMLButtonElement>(view, '[data-a="submit"]').click(); });
-
-  function move(k: number, d: number) {
-    const j = k + d;
-    if (j < 0 || j >= order.length) return;
-    [order[k], order[j]] = [order[j], order[k]];
-    $(view, '.qin').innerHTML = inputHTML();
-  }
+  });
 
   if (!save.simLevel) chooseStart(view, (lv) => { level = lv; save.simLevel = lv; persist(); hud(); newCase(); }, o.onExit);
   else { hud(); newCase(); }
 
-  return () => { clearInterval(clock); setScene(null); };
+  return () => { card?.stop(); setScene(null); };
 }
 
 /** First live case: where to start. The level adapts from there. */
