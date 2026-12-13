@@ -25,16 +25,36 @@ export const mockJson: JsonFn = async (_keys, e, a) => {
       drugs: ['norepinephrine'], procedures: [], stages_planned: 3,
     } };
   }
+  if (a.name === 'sim_shift') {
+    const start = /start of the shift/.test(a.prompt);
+    return { ...base, data: {
+      huddle: start ? '[test huddle] Quiet so far. Emergency has one waiting for us.' : '[test huddle] That settled down. Catch up on your charting.',
+      phases: [
+        { minutes: 2, mood: 'steady', note: 'Bed 1 is coming up from Emergency.', admit: true, twist: 'none', twist_bed: 1 },
+        { minutes: 3, mood: 'busy', note: 'Emergency is boarding; a second admission may come.', admit: true, twist: 'device_alarm', twist_bed: 1 },
+        { minutes: 3, mood: 'chaotic', note: 'Everything at once.', admit: false, twist: 'deterioration', twist_bed: 2 },
+        { minutes: 4, mood: 'quiet', note: 'A breather.', admit: false, twist: 'none', twist_bed: 1 },
+      ],
+    } };
+  }
   if (a.name === 'sim_grade') return { ...base, data: { score: 0.8, feedback: '[test grade] Mostly complete.', missed: ['Lactate trend'] } };
   const n = (a.prompt.match(/^Stage \d+ /gm) || []).length;
   const end = /This is the end of the case/.test(a.prompt);
   const quote = a.docs[0]?.text.split(/(?<=\.)\s/).find((x) => x.length > 40)?.slice(0, 120) || '';
   return { ...base, data: {
-    time: `03${String(15 + n * 10).padStart(2, '0')}`, narrative: `[test stage ${n + 1}] MAP drifts down; the patient is cool and mottled.`,
+    time: `03${String(15 + n * 10).padStart(2, '0')}`, narrative: `[test stage ${n + 1}] ${/Something unexpected happens/.test(a.prompt) ? '[twist] ' : ''}MAP drifts down; the patient is cool and mottled.`,
     patient_says: n === 0 ? 'I feel cold, and a bit dizzy when I lift my head.' : 'Everything feels far away…',
     status: { stability: 60 - n * 5, trend: 'worse' },
-    vitals: [{ label: 'MAP', value: '58 mmHg', flag: 'low' }, { label: 'HR', value: '118', flag: 'high' }],
-    data: [{ kind: 'lab', label: 'Lactate', value: '4.2 mmol/L', flag: 'high' }],
+    vitals: [
+      { label: 'HR', value: '118 bpm', flag: 'high' }, { label: 'BP', value: '86/48 mmHg', flag: 'low' }, { label: 'MAP', value: '58 mmHg', flag: 'critical' },
+      { label: 'SpO2', value: '93% on 4 L NC', flag: 'low' }, { label: 'RR', value: '26 /min', flag: 'high' }, { label: 'Temp', value: '38.6 °C', flag: 'high' },
+      { label: 'CVP', value: '4 mmHg', flag: 'low' }, { label: 'Urine output', value: '15 mL/h over 2 h', flag: 'low' },
+    ],
+    data: [
+      { kind: 'ecg', label: 'Rhythm', value: 'Sinus tachycardia, occasional PVCs', flag: 'info' },
+      { kind: 'device', label: 'Norepinephrine infusion', value: '0.12 mcg/kg/min (8.6 mL/h)', flag: 'info' },
+      { kind: 'lab', label: 'Lactate', value: '4.2 mmol/L', flag: 'high' },
+    ],
     question: end ? null : {
       type: 'single', prompt: 'What do you do first?', ncjmm: 'Take action',
       options: [{ text: 'Titrate the vasopressor to the ordered MAP', why: 'Right: the order has a MAP target.' }, { text: 'Recheck in an hour', why: 'Wrong: MAP is below target now.' }, { text: 'Stop the infusion', why: 'Wrong.' }, { text: 'Call the family', why: 'Not first.' }],

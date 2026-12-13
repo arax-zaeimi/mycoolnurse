@@ -1,3 +1,5 @@
+import { MOODS, TWISTS, type Mood } from './catalog.js';
+
 // The shapes the AI must return for a simulated case, and the checks the server runs on
 // them. The answer key stays on the server: the app gets a stage without it, and gets the
 // key only after the nurse has answered, so grading can't be peeked at or tampered with.
@@ -63,6 +65,21 @@ export const GRADE_SCHEMA = obj({
   missed: arr(str),
 });
 
+export const SHIFT_SCHEMA = obj({
+  huddle: { ...str, description: 'What the charge nurse tells the nurse as this part of the shift starts: 1 or 2 short sentences, in their own voice, about the unit (not about a particular patient)' },
+  phases: {
+    ...arr(obj({
+      minutes: { ...int, description: 'How long this phase lasts: 2 to 8 minutes of game time' },
+      mood: { type: 'string', enum: MOODS },
+      note: { ...str, description: 'What is going on in the unit now, in one short sentence the charge nurse might say, e.g. "Emergency is boarding three; expect an admission." No patient names.' },
+      admit: { type: 'boolean', description: 'Whether a new patient may come to a free bed during this phase' },
+      twist: { type: 'string', enum: ['none', ...Object.keys(TWISTS)], description: 'Something unexpected that happens to a patient in this phase, or "none"' },
+      twist_bed: { ...int, description: 'The bed the twist happens to: 1 or 2 (ignored when twist is "none")' },
+    })),
+    description: '3 to 6 phases, in order',
+  },
+});
+
 // ─── Types ───
 export interface Cite { source: number; quote: string }
 export interface Plan {
@@ -84,6 +101,9 @@ export interface Stage {
   question: Question | null; debrief: Debrief | null;
 }
 export interface Grade { score: number; feedback: string; missed: string[] }
+
+export interface ShiftPhase { minutes: number; mood: Mood; note: string; admit: boolean; twist: string; twistBed: number }
+export interface Shift { huddle: string; phases: ShiftPhase[] }
 
 // ─── Checks ───
 const s = (x: unknown, max = 2000) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
@@ -219,4 +239,19 @@ export function verifyCites(list: Cite[], docs: { title: string; url: string; te
     if (d && c.quote.length >= 12 && squash(d.text).includes(squash(c.quote))) out.push({ title: d.title, url: d.url, quote: c.quote });
   }
   return out;
+}
+
+/** A shift plan the app can follow: known moods and twists only, sensible lengths. */
+export function cleanShift(x: unknown): Shift | null {
+  const g = x as { huddle?: unknown; phases?: unknown };
+  const phases = list(g?.phases, (p) => {
+    const o = p as Record<string, unknown>;
+    if (!o || typeof o !== 'object') return null;
+    const twist = typeof o.twist === 'string' && o.twist in TWISTS ? o.twist : 'none';
+    return {
+      minutes: Math.min(8, Math.max(2, Math.round(Number(o.minutes)) || 4)), mood: pick(o.mood, MOODS, 'steady'), note: s(o.note, 200),
+      admit: o.admit === true, twist, twistBed: twist === 'none' ? 0 : Number(o.twist_bed) === 2 ? 2 : 1,
+    };
+  }, 6);
+  return phases.length ? { huddle: s(g.huddle, 300), phases } : null;
 }

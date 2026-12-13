@@ -45,6 +45,21 @@ abstract class Screen {
 
   protected abstract draw(t: number): void;
 
+  /** Like text(), but shrinks the font (to half size, then cuts with "…") so it fits in maxW. Returns the width drawn. */
+  protected fit(s: string, x: number, y: number, maxW: number, size: number, color: string, align: CanvasTextAlign = 'left', weight = 600): number {
+    if (maxW <= 10 || !s) return 0;
+    const c = this.ctx;
+    let px = size;
+    c.font = `${weight} ${px}px system-ui, sans-serif`;
+    let w = c.measureText(s).width;
+    if (w > maxW) { px = Math.max(Math.floor(size / 2), Math.floor((px * maxW) / w)); c.font = `${weight} ${px}px system-ui, sans-serif`; w = c.measureText(s).width; }
+    let out = s;
+    while (w > maxW && out.length > 1) { out = out.slice(0, -1); w = c.measureText(out + '…').width; }
+    if (out !== s) out += '…';
+    this.text(out, x, y, px, color, align, weight);
+    return Math.min(w, maxW);
+  }
+
   protected text(s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left', weight = 600) {
     const c = this.ctx;
     c.font = `${weight} ${size}px system-ui, sans-serif`;
@@ -76,34 +91,72 @@ export function readVitals(vitals: Reading[], data: Reading[] = []) {
   return { hr, spo2, rr, bp, map, temp, etco2, rhythm, other, hrN: num(hr?.value), rrN: num(rr?.value) };
 }
 
+/** "142/88 (106) mmHg" → ["142/88 (106)", "mmHg"]: the number big, the unit small. */
+export function splitValue(v: string): [string, string] {
+  const m = v.trim().match(/^([<>~≈]?\s*-?\d[\d.,/]*(?:\s*\(\d+\))?)\s*(.*)$/);
+  return m ? [m[1], m[2]] : [v.trim(), ''];
+}
+
 export class MonitorScreen extends Screen {
   vitals: Reading[] = [];
   data: Reading[] = [];
   on = false;
 
-  constructor(height: number) { super(640, 480, SCREENS.monitor, height); }
+  constructor(height: number) { super(1024, 768, SCREENS.monitor, height); }
 
   set(vitals: Reading[], data: Reading[]) { this.vitals = vitals; this.data = data; this.on = vitals.length > 0; }
 
   protected draw(t: number) {
     const c = this.ctx, W = this.w, H = this.h;
+    // Everything stays inside a margin: the edges of the plane run under the monitor's bezel.
+    const P = 40;
     c.fillStyle = '#05080c';
     c.fillRect(0, 0, W, H);
     if (!this.on) {
-      this.text('Standby', W / 2, H / 2, 34, '#3a4a5a', 'center');
+      this.text('Standby', W / 2, H / 2, 52, '#3a4a5a', 'center');
       return;
     }
     const v = readVitals(this.vitals, this.data);
-    const alarm = this.vitals.some((x) => x.flag === 'critical');
-    const blink = Math.floor(t * 2) % 2 === 0;
-    // Header
-    c.fillStyle = alarm && blink ? '#b3121b' : '#10202c';
-    c.fillRect(0, 0, W, 34);
     const crit = this.vitals.find((x) => x.flag === 'critical');
-    this.text(crit ? `*** ${crit.label.toUpperCase()} ${crit.value}` : 'Adult  ·  Bed', 12, 24, 20, crit ? '#fff' : '#7fa0b8');
-    this.text(v.rhythm ? v.rhythm.value.slice(0, 28) : '', W - 12, 24, 18, '#9fe8a0', 'right', 500);
+    const blink = Math.floor(t * 2) % 2 === 0;
 
-    const waveW = W * 0.64, rowH = (H - 34 - 70) / 3;
+    // Header: the alarm, or the rhythm.
+    const HH = 78;
+    c.fillStyle = crit && blink ? '#b3121b' : '#10202c';
+    c.fillRect(0, 0, W, HH);
+    const half = (W - 2 * P) / 2 - 10;
+    this.fit(crit ? `*** ${crit.label.toUpperCase()} ${crit.value}` : 'ADULT', P, HH - 26, half, 34, crit ? '#fff' : '#7fa0b8', 'left', 700);
+    if (v.rhythm) this.fit(v.rhythm.value, W - P, HH - 26, half, 32, '#9fe8a0', 'right', 600);
+
+    // Bottom: blood pressure, MAP, temperature, EtCO2 and every other reading, up to two rows of three.
+    const cells = [
+      v.bp && ['NIBP', v.bp], v.map && ['MAP', v.map], v.temp && ['Temp', v.temp], v.etco2 && ['EtCO₂', v.etco2],
+      ...v.other.map((x) => [x.label, x]),
+    ].filter(Boolean) as [string, Reading][];
+    const perRow = 3, rowsB = cells.length > perRow ? 2 : cells.length ? 1 : 0;
+    const shown = cells.slice(0, perRow * 2);
+    const cellH = 112, BH = rowsB * cellH + (rowsB ? 14 : 0);
+    const by = H - BH;
+    if (rowsB) {
+      c.fillStyle = '#0b1620';
+      c.fillRect(0, by, W, BH);
+      const cw = (W - 2 * P) / perRow;
+      shown.forEach(([label, r], i) => {
+        const x = P + (i % perRow) * cw, y = by + 8 + Math.floor(i / perRow) * cellH;
+        if (i % perRow) { c.fillStyle = '#1a2a38'; c.fillRect(x - 10, y + 12, 2, cellH - 24); }
+        const [main, unit] = splitValue(r.value);
+        const col = FLAG_COLOR[r.flag] || '#ffffff';
+        this.fit(label, x, y + 34, cw - 24, 26, '#c9d3dc', 'left', 600);
+        const used = this.fit(main, x, y + 90, cw - 24, 50, col, 'left', 700);
+        if (unit) this.fit(unit, x + used + 8, y + 90, cw - 32 - used, 22, '#8fa3b5', 'left', 500);
+      });
+      if (cells.length > shown.length) this.text(`+${cells.length - shown.length} more`, W - P, by - 10, 22, '#8fa3b5', 'right', 500);
+    }
+
+    // Middle: three waves, each with its number on the right.
+    const top = HH + 6, mid = by - top;
+    const colX = Math.round(W * 0.6), waveR = colX - 18, colW = W - P - colX;
+    const rowH = mid / 3;
     const hr = v.hrN ?? 75, rr = v.rrN ?? 16;
     const rows: [string, (p: number) => number, number, Reading | undefined, string][] = [
       ['#3ee86a', ecg, hr, v.hr, 'HR'],
@@ -111,37 +164,24 @@ export class MonitorScreen extends Screen {
       ['#ffd23f', resp, rr, v.rr, 'RR'],
     ];
     rows.forEach(([col, wave, rate, reading, name], i) => {
-      const y0 = 34 + i * rowH;
-      // Wave: scrolling, at the reading's rate.
+      const y0 = top + i * rowH;
       c.strokeStyle = col;
-      c.lineWidth = 2.4;
+      c.lineWidth = 3.5;
       c.beginPath();
       const period = 60 / Math.max(1, rate);
-      for (let x = 0; x <= waveW - 12; x += 2) {
-        const tt = t - (waveW - x) / 160;
+      for (let x = P; x <= waveR; x += 3) {
+        const tt = t - (waveR - x) / 240;
         const p = ((tt % period) + period) % period / period;
-        const y = y0 + rowH * 0.62 - wave(p) * rowH * 0.42;
-        if (x) c.lineTo(10 + x, y); else c.moveTo(10, y);
+        const y = y0 + rowH * 0.66 - wave(p) * rowH * 0.5;
+        if (x > P) c.lineTo(x, y); else c.moveTo(x, y);
       }
       c.stroke();
-      // Number
       const fc = reading ? FLAG_COLOR[reading.flag] : '';
       const flash = reading?.flag === 'critical' && !blink;
-      this.text(name, waveW + 16, y0 + 24, 17, col, 'left', 500);
-      this.text(reading ? reading.value.replace(/\s*(bpm|\/min|breaths\/min|%)$/i, '') : '--', W - 14, y0 + rowH - 14, 54, flash ? '#05080c' : fc || col, 'right', 700);
-    });
-    // Bottom line: blood pressure, MAP, temperature, EtCO2, anything else.
-    const by = H - 70;
-    c.fillStyle = '#0b1620';
-    c.fillRect(0, by, W, 70);
-    const cells = [
-      v.bp && ['NIBP', v.bp], v.map && ['MAP', v.map], v.temp && ['Temp', v.temp], v.etco2 && ['EtCO₂', v.etco2],
-      ...v.other.slice(0, 3).map((o) => [o.label, o]),
-    ].filter(Boolean).slice(0, 4) as [string, Reading][];
-    cells.forEach(([label, r], i) => {
-      const x = 14 + i * (W / Math.max(cells.length, 1));
-      this.text(label, x, by + 22, 15, '#c9d3dc', 'left', 500);
-      this.text(r.value.slice(0, 16), x, by + 56, 28, FLAG_COLOR[r.flag] || '#ffffff', 'left', 700);
+      const [main, unit] = reading ? splitValue(reading.value) : ['--', ''];
+      this.text(name, colX, y0 + 34, 26, col, 'left', 600);
+      if (unit) this.fit(unit, W - P, y0 + 34, colW - 90, 22, '#8fa3b5', 'right', 500);
+      this.fit(main, W - P, y0 + rowH - 14, colW, Math.min(96, rowH - 44), flash ? '#05080c' : fc || col, 'right', 700);
     });
   }
 }

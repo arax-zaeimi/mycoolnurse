@@ -15,6 +15,7 @@ import {
   type Focus, type SimCase, type SimNext, type SimAnswer, type SimStage, type AnswerIn, type SimRow,
 } from '../net/sim';
 import { QuestionCard, feedbackHTML, quotesHTML, KIND_ICON } from './caseQuestion';
+import { guardExit } from './exitGuard';
 
 export interface SimOpts {
   dept: Dept;
@@ -85,6 +86,11 @@ export function runSim(root: HTMLElement, o: SimOpts) {
     retryFn = retry;
   }
   let retryFn = () => {};
+  // A case under way (started, not yet debriefed) is lost by leaving: ask first.
+  const guard = guardExit(view, {
+    hasProgress: () => !!c && !stage?.debrief, onExit: o.onExit, what: 'this case',
+    lose: 'The case you\'re in will be lost and can\'t be picked up again. Points you\'ve already earned are kept.',
+  });
 
   // ── A new patient ──
   async function newCase() {
@@ -242,7 +248,7 @@ export function runSim(root: HTMLElement, o: SimOpts) {
 
   // ── Input ──
   actions(view, {
-    exit: () => o.onExit(),
+    exit: () => guard.ask(),
     retry: () => retryFn(),
     take: () => showNext(),
     continue: () => showNext(),
@@ -252,7 +258,7 @@ export function runSim(root: HTMLElement, o: SimOpts) {
   if (!save.simLevel) chooseStart(view, (lv) => { level = lv; save.simLevel = lv; persist(); hud(); newCase(); }, o.onExit);
   else { hud(); newCase(); }
 
-  return () => { card?.stop(); setScene(null); };
+  return () => { guard.dispose(); card?.stop(); setScene(null); };
 }
 
 /** First live case: where to start. The level adapts from there. */

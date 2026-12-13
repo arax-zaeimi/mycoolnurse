@@ -23,6 +23,31 @@ export const unitById = (id: string) => UNITS.find((u) => u.id === id);
  */
 export const CASTS: Record<string, string> = {
   'older-man': 'a man aged 60 to 85',
+  // The toy figures. Who they are colours how they talk, never what is wrong with them.
+  explorer: 'a man aged 65 to 85, a retired explorer full of travel stories (this shapes how he talks, not his diagnosis)',
+  astronaut: 'a woman aged 55 to 80, a retired astronaut, calm and precise (this shapes how she talks, not her diagnosis)',
+  rockstar: 'a man aged 30 to 55, an ageing rock musician, dramatic and funny (this shapes how he talks, not his diagnosis)',
+  skater: 'a woman aged 18 to 40, a roller-derby skater, tough and impatient (this shapes how she talks, not her diagnosis)',
+};
+
+/** How the unit feels in a part of the shift. The AI's shift plan sets it; the app paces the ward by it. */
+export const MOODS = ['quiet', 'steady', 'busy', 'chaotic'] as const;
+export type Mood = (typeof MOODS)[number];
+
+/**
+ * The unexpected things that happen on a real shift. The AI's shift plan picks them by key,
+ * and the app sends the key (never free text) when it asks for a patient's next stage.
+ */
+export const TWISTS: Record<string, string> = {
+  deterioration: 'The patient deteriorates suddenly and unexpectedly, and the monitor alarms.',
+  new_symptom: 'The patient reports a new symptom that was not there before.',
+  device_alarm: 'A device at the bedside alarms or fails (for example an IV pump occlusion, a dislodged line or lead, a probe that came off), and the nurse must tell a real problem from an artefact.',
+  fall: 'The patient tries to get out of bed alone, or is found about to fall or on the floor.',
+  family: 'A family member arrives worried or upset, or with new information that changes the picture.',
+  critical_result: 'The lab or diagnostic imaging calls the nurse with a critical result for this patient.',
+  med_reaction: 'An adverse reaction to a medication or a blood product begins.',
+  confusion: 'The patient becomes newly confused, agitated or drowsy.',
+  new_order: 'The prescriber gives a new urgent order that may be incomplete, unclear or unsafe; the nurse must carry it out or question it.',
 };
 
 export type Focus = 'clinical' | 'pharm' | 'ngn' | 'standards';

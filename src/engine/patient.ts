@@ -46,6 +46,9 @@ export class Patient {
   private build(gltf: GLTF) {
     const model = instance(gltf);
     model.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.frustumCulled = false; });
+    // Skinned meshes are measured through their bones: their transforms must be current (Meshy's
+    // toy rigs are in centimetres under a 0.01 armature, so stale ones are badly off).
+    model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model);
     model.scale.setScalar(HEIGHT / (box.max.y - box.min.y));
     model.position.z = -0.02;

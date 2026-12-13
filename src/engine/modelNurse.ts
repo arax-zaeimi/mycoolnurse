@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { Nurse, Mood } from './mascot';
-import { loadModel, instance } from './models';
+import { loadModel, instance, TOYS } from './models';
 import { Rig, inPlace, type Limb } from './rig';
 
 /** What the scenes need from a nurse character: Nova and the model nurse both provide it. */
@@ -70,18 +70,22 @@ export class ModelNurse implements NurseLike {
   constructor(private height = 2.5) {
     this.fallback!.root.scale.setScalar(height / 2.5);
     this.root.add(this.fallback!.root, this.inner);
-    loadModel('nurse').then((g) => this.build(g)).catch((e) => console.warn('Nurse model failed to load; keeping Nova.', e));
+    loadModel(TOYS ? 'toys/nurse' : 'nurse').then((g) => this.build(g)).catch((e) => console.warn('Nurse model failed to load; keeping Nova.', e));
   }
 
   private build(gltf: GLTF) {
     const model = instance(gltf);
     model.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.frustumCulled = false; });
+    // Skinned meshes are measured through their bones: their transforms must be current (Meshy's
+    // toy rigs are in centimetres under a 0.01 armature, so stale ones are badly off).
+    model.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(model);
     model.scale.setScalar(this.height / (box.max.y - box.min.y));
     this.inner.add(model);
 
     this.mixer = new THREE.AnimationMixer(model);
-    const clip = (name: string) => gltf.animations.find((c) => c.name.toLowerCase() === name);
+    // Meshy sometimes numbers its clips ("Idle_11"): match the name without the number.
+    const clip = (name: string) => gltf.animations.find((c) => c.name.toLowerCase().replace(/[_\s.]*\d+$/, '') === name);
     for (const [key, name] of [['idle', 'idle'], ['walk', 'walking'], ['run', 'running']] as const) {
       const c = clip(name);
       if (c) this.actions[key] = this.mixer.clipAction(inPlace(c));
