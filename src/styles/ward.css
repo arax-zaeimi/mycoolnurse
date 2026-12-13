@@ -64,3 +64,25 @@
 .flow em { font-style: normal; font-weight: 700; color: var(--dept); min-width: 40px; }
 .flow .f-high, .flow .f-low { color: var(--sun); }
 .flow .f-critical { color: #ff6b7a; }
+
+/* The unit's pace, from the shift plan (tap for the charge nurse's note) */
+.ward-mood {
+  position: absolute; z-index: 3; left: 12px; top: calc(var(--st) + 68px); pointer-events: auto;
+  padding: 5px 11px; border-radius: 12px; font: 600 13px/1.2 inherit; color: #fff;
+  background: rgba(9, 12, 40, .78); border: 1.5px solid rgba(255, 255, 255, .18);
+}
+.ward-mood.m-quiet { border-color: #6fa8ff; }
+.ward-mood.m-steady { border-color: #2ee6c5; }
+.ward-mood.m-busy { border-color: #ffb03f; }
+.ward-mood.m-chaotic { border-color: #ff4d6d; animation: moodPulse 1.1s ease-in-out infinite; }
+@keyframes moodPulse { 50% { box-shadow: 0 0 0 4px rgba(255, 77, 109, .35); } }
+
+.ward-toasts {
+  position: absolute; z-index: 60; left: 50%; bottom: calc(var(--sb) + 24px); transform: translateX(-50%);
+  width: calc(100% - 32px); max-width: 440px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+}
+.ward-toast {
+  padding: 11px 16px; border-radius: 16px; background: #fff; color: var(--navy); font-weight: 600; font-size: 14.5px; line-height: 1.3;
+  text-align: center; box-shadow: 0 6px 0 rgba(0, 0, 0, .3); animation: wardToast .35s cubic-bezier(.2, 1.3, .4, 1) both;
+}
+@keyframes wardToast { from { opacity: 0; transform: translateY(14px) scale(.96); } }

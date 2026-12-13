@@ -5,10 +5,13 @@
 // monitor and the pump, checks the chart at the station, and then decides.
 //
 // Every case is an ordinary live case on the server (start → stages → debrief). The ward
-// decides when each one moves on: see `director`.
+// decides when each one moves on: see `director`. Its pace comes from the AI too: a shift
+// plan (quiet, steady, busy, chaotic stretches, when admissions come, and surprises such as
+// a fall or a pump alarm), asked for again as each part of the shift runs out.
 import { WardScene, type Pick, type Spot } from '../engine/wardScene';
 import { setScene, tickers } from '../engine/gfx';
 import { pumpReadings, type ChartLine } from '../engine/devices';
+import { TOYS, TOY_CASTS, patientModel } from '../engine/models';
 import type { Dept } from '../data/departments';
 import { save, persist, recordBest } from '../core/store';
 import { sfx, buzz } from '../core/fx';
@@ -16,8 +19,10 @@ import { el, $, actions, confetti } from './dom';
 import { esc } from './html';
 import { QuestionCard, feedbackHTML, KIND_ICON } from './caseQuestion';
 import { chooseStart } from './sim';
+import { guardExit } from './exitGuard';
 import {
-  startCase, nextStage, sendAnswer, markSeen, SimError, SIM_ERRORS,
+  startCase, nextStage, sendAnswer, markSeen, planShift, SimError, SIM_ERRORS,
+  type Mood, type ShiftPhase, type ShiftPlan,
   type SimCase, type SimNext, type SimStage, type SimAnswer, type AnswerIn, type SimRow,
 } from '../net/sim';
 
@@ -46,14 +51,36 @@ interface Case {
   history: { time: string; rows: SimRow[] }[];
   error: string;
   admittedAt: number;
+  /** Who is in the bed (a key the server knows): the case's patient matches the character. */
+  cast: string;
 }
 
 const BEDS = 2;
-const CAST = 'older-man';
 const TIER_NAMES = ['Novice', 'Advanced beginner', 'Competent', 'Proficient', 'Expert'];
 const tierName = (lv: number) => TIER_NAMES[Math.min(4, Math.max(0, Math.round(lv) - 1))];
 const CHART_KINDS = new Set(['lab', 'abg', 'imaging', 'order', 'mar', 'note']);
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** How each mood paces the ward: seconds until a patient's next development, and between admissions. */
+const PACE: Record<Mood, { develop: [number, number]; admitGap: number; icon: string; name: string }> = {
+  quiet: { develop: [45, 80], admitGap: 120, icon: '🌙', name: 'Quiet' },
+  steady: { develop: [20, 40], admitGap: 50, icon: '🙂', name: 'Steady' },
+  busy: { develop: [10, 22], admitGap: 25, icon: '🏃', name: 'Busy' },
+  chaotic: { develop: [5, 12], admitGap: 10, icon: '🔥', name: 'Chaotic' },
+};
+const TWIST_KEYS = ['deterioration', 'new_symptom', 'device_alarm', 'fall', 'family', 'critical_result', 'med_reaction', 'confusion', 'new_order'];
+
+/** When the AI's shift plan can't be had: a plan made here, so the ward still has its ups and downs. */
+function localPlan(level: number): ShiftPlan {
+  const moods: Mood[] = level < 2 ? ['quiet', 'steady', 'steady', 'busy'] : level < 3.5 ? ['quiet', 'steady', 'busy', 'busy', 'chaotic'] : ['steady', 'busy', 'chaotic', 'chaotic', 'quiet'];
+  const phases = Array.from({ length: 4 }, (): ShiftPhase => {
+    const mood = moods[Math.floor(Math.random() * moods.length)];
+    const twist = Math.random() < (mood === 'quiet' ? 0.15 : mood === 'chaotic' ? 0.7 : 0.35) ? TWIST_KEYS[Math.floor(Math.random() * TWIST_KEYS.length)] : 'none';
+    return { minutes: Math.round(rand(2, 6)), mood, note: '', admit: mood !== 'quiet' || Math.random() < 0.3, twist, twistBed: Math.random() < 0.5 ? 1 : 2 };
+  });
+  return { huddle: '', phases };
+}
+
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export function runWard(root: HTMLElement, o: WardOpts) {
@@ -66,13 +93,16 @@ export function runWard(root: HTMLElement, o: WardOpts) {
       <div class="sim-lv"><small data-tier></small><div class="lv-bar"><i data-lvbar></i></div></div>
       <div class="score-box"><b data-pts>0</b><small>points</small></div>
     </div>
+    <button class="ward-mood" data-a="mood" data-mood hidden></button>
     <div class="ward-bubbles" data-bubbles></div>
+    <div class="ward-toasts" data-toasts></div>
     <div class="sim-panel ward-panel" data-panel><div class="sim-body" data-body></div></div>
   </section>`);
   root.appendChild(view);
   const body = $(view, '[data-body]');
   const panel = $(view, '[data-panel]');
   const bubbles = $(view, '[data-bubbles]');
+  const toasts = $(view, '[data-toasts]');
 
   let level = save.simLevel || 2.2;
   let points = 0, finished = 0;
@@ -84,6 +114,20 @@ export function runWard(root: HTMLElement, o: WardOpts) {
   let started = false;
   let fatal = '';
   const cases: (Case | null)[] = Array(BEDS).fill(null);
+  // The shift plan: phases still to come, the one running, and surprises waiting for a bed.
+  const queue: { phase: ShiftPhase; huddle: string }[] = [];
+  let phase: ShiftPhase | null = null;
+  let phaseEnd = 0, part = 0, planRetryAt = 0;
+  let planning: Promise<ShiftPlan> | null = null;
+  const twists: (string | null)[] = Array(BEDS).fill(null);
+  const mood = (): Mood => phase?.mood ?? 'steady';
+  const moodEl = $(view, '[data-mood]');
+
+  // Leaving loses the patients in the beds: ask first (the ← button and the back gesture).
+  const guard = guardExit(view, {
+    hasProgress: () => cases.some((k) => !!k?.c && k.phase !== 'discharge'), onExit: o.onExit, what: 'this shift',
+    lose: 'Your patients and the decisions in progress will be lost, and the cases can\'t be picked up again. Points you\'ve already earned are kept.',
+  });
 
   // ── HUD, panel size, bubbles ──
 
@@ -96,6 +140,7 @@ export function runWard(root: HTMLElement, o: WardOpts) {
   function setPanel(f: number) {
     panel.style.top = `${Math.round((1 - f) * 100)}%`;
     scene.panel = f;
+    scene.top = Math.min(0.25, hudBottom() / (view.clientHeight || window.innerHeight));
     scene.resize(view.clientWidth || window.innerWidth, view.clientHeight || window.innerHeight);
   }
 
@@ -181,18 +226,27 @@ export function runWard(root: HTMLElement, o: WardOpts) {
 
   // ── Admissions, and the cases moving on (the director) ──
 
+  /** A different character from whoever is in the other bed. */
+  function pickCast() {
+    if (!TOYS) return 'older-man';
+    const taken = new Set(cases.map((c) => c?.cast));
+    const free = TOY_CASTS.filter((c) => !taken.has(c));
+    return free[Math.floor(Math.random() * free.length)];
+  }
+
   async function admit(i: number) {
+    const cast = pickCast();
     const k: Case = {
       bed: i, phase: 'admitting', c: null, stage: null, n: 0, next: null, ready: null, dueAt: 0, alertAt: t,
-      seen: false, card: null, answered: null, history: [], error: '', admittedAt: t,
+      seen: false, card: null, answered: null, history: [], error: '', admittedAt: t, cast,
     };
     cases[i] = k;
     lastAdmit = t;
-    scene.setPatient(i, true);
+    scene.setPatient(i, true, patientModel(cast));
     scene.setStatus(i, 'waiting');
     refresh(i);
     try {
-      k.c = await startCase({ unit: o.dept.id, focus: 'clinical', level, avoid: save.simRecent, cast: CAST });
+      k.c = await startCase({ unit: o.dept.id, focus: 'clinical', level, avoid: save.simRecent, cast });
       if (cases[i] !== k) return;
       save.simRecent = [k.c.title, ...save.simRecent.filter((x) => x !== k.c!.title)].slice(0, 5);
       persist();
@@ -216,7 +270,10 @@ export function runWard(root: HTMLElement, o: WardOpts) {
   }
 
   function fetchNext(k: Case) {
-    const p = nextStage(k.c!.id);
+    // A surprise from the shift plan, waiting for this bed, happens in this development.
+    const twist = twists[k.bed] ?? undefined;
+    twists[k.bed] = null;
+    const p = nextStage(k.c!.id, twist);
     k.next = p;
     k.ready = null;
     p.then((r) => { if (k.next === p) { k.ready = r; k.next = null; } })
@@ -251,21 +308,69 @@ export function runWard(root: HTMLElement, o: WardOpts) {
     refresh(k.bed);
   }
 
-  /** Runs every second: brings in admissions and developments when the unit allows. */
+  // ── The shift plan (the AI's, or a local one if that fails) ──
+
+  function requestPlan() {
+    if (planning || t < planRetryAt || fatal) return;
+    part++;
+    const p = planShift({ unit: o.dept.id, level, part, after: phase?.mood });
+    planning = p;
+    p.then((r) => queuePlan(r))
+      .catch(() => { planRetryAt = t + 90; if (!queue.length) queuePlan(localPlan(level)); })
+      .finally(() => { if (planning === p) planning = null; });
+  }
+  function queuePlan(r: ShiftPlan) {
+    r.phases.forEach((ph, i) => queue.push({ phase: ph, huddle: i === 0 ? r.huddle : '' }));
+    if (!phase) nextPhase();
+  }
+
+  function nextPhase() {
+    const item = queue.shift();
+    if (!item) return;
+    const before = mood();
+    phase = item.phase;
+    phaseEnd = t + phase.minutes * 60;
+    const pace = PACE[phase.mood];
+    moodEl.hidden = false;
+    moodEl.className = `ward-mood m-${phase.mood}`;
+    moodEl.textContent = `${pace.icon} ${pace.name}`;
+    const say = item.huddle || phase.note;
+    if (say && started) toast(`📋 Charge nurse: ${say}`);
+    // A faster pace brings what is settling forward.
+    if (pace.develop[1] < PACE[before].develop[1]) {
+      for (const k of cases) if (k?.phase === 'settling') k.dueAt = Math.min(k.dueAt, t + rand(...pace.develop));
+    }
+    // The surprise goes to its bed, or to whoever is in the other one.
+    if (phase.twist !== 'none') {
+      const want = phase.twistBed - 1;
+      const bed = cases[want]?.c ? want : cases.findIndex((k) => !!k?.c);
+      if (bed >= 0) twists[bed] = phase.twist;
+    }
+    if (queue.length <= 1) requestPlan();
+    if (where.kind === 'home') render();
+  }
+
+  /** Runs every second: moves the shift plan on, and brings in developments and admissions as the pace allows. */
   function director() {
     t += 1;
+    if (phase && t >= phaseEnd) { if (queue.length) nextPhase(); else requestPlan(); }
+    if (!phase && !planning) requestPlan();
     for (const k of cases) {
       if (k?.phase === 'settling' && k.ready && t >= k.dueAt) present(k, k.ready);
     }
     const free = cases.findIndex((k) => !k);
     if (free < 0 || fatal) return;
     const busy = cases.filter(Boolean) as Case[];
+    // The first patient arrives at once (and an empty unit gets one once the bed is clean).
+    if (!busy.length) { if (t - lastAdmit >= 25) admit(free); return; }
     const crisis = busy.some((k) => k.phase === 'active' && k.stage && k.stage.status.stability < 45);
     const admitting = busy.some((k) => k.phase === 'admitting');
-    // The first patient arrives at once. The next one only when the nurse has got going with
-    // the first, the unit isn't in a crisis, and some time has passed since the last admission.
-    const firstSettled = busy.every((k) => k.seen || k.answered || k.phase === 'settling');
-    if (!busy.length || (!admitting && !crisis && firstSettled && t - lastAdmit >= 40)) admit(free);
+    const settled = busy.every((k) => k.seen || k.answered || k.phase === 'settling');
+    // Quiet and steady stretches wait until the nurse has got going and nothing is on fire;
+    // busy and chaotic ones send patients up regardless, as a real shift does.
+    const calm = mood() === 'quiet' || mood() === 'steady';
+    const allowed = phase ? phase.admit : true;
+    if (!admitting && allowed && t - lastAdmit >= PACE[mood()].admitGap && (!calm || (!crisis && settled))) admit(free);
   }
   const directorTimer = window.setInterval(() => { if (started) director(); }, 1000);
 
@@ -284,7 +389,7 @@ export function runWard(root: HTMLElement, o: WardOpts) {
       if (r.score >= 0.99) { sfx.correct(); buzz(25); scene.nurse.setMood('cheer', 1.4); } else if (r.score >= 0.5) sfx.star(); else { sfx.wrong(); buzz([40, 60, 40]); scene.nurse.setMood('oops', 1.4); }
       // The case moves on in the background; the next development shows after a while.
       k.phase = 'settling';
-      k.dueAt = t + rand(15, 35);
+      k.dueAt = t + rand(...PACE[mood()].develop);
       fetchNext(k);
       scene.setStatus(k.bed, 'calm');
       if (atBed(k.bed)) render();
@@ -381,7 +486,7 @@ export function runWard(root: HTMLElement, o: WardOpts) {
     scene.setView({ kind: 'overview' });
     setPanel(0.36);
     body.innerHTML = `
-      <div class="ward-head"><b>${esc(o.dept.full)}</b><small>Tap a bed, or a patient below. Alerts show over the beds.</small></div>
+      <div class="ward-head"><b>${esc(o.dept.full)}</b><small>${phase?.note ? `📋 ${esc(phase.note)}` : 'Tap a bed, or a patient below. Alerts show over the beds.'}</small></div>
       <div class="census-list">${cases.map((_, i) => census(i)).join('')}</div>
       <button class="btn violet wide" data-a="station">🖥️ Go to the station (charts)</button>`;
   }
@@ -507,10 +612,12 @@ export function runWard(root: HTMLElement, o: WardOpts) {
       <button class="btn violet wide" data-a="unit">‹ Back to the unit</button>`;
   }
 
+  /** Messages stack, so a charge nurse's note and an alarm don't cover each other. */
   function toast(msg: string) {
-    const x = el(`<div class="toast-solo">${esc(msg)}</div>`);
-    view.appendChild(x);
-    setTimeout(() => x.remove(), 3200);
+    const x = el(`<div class="ward-toast">${esc(msg)}</div>`);
+    toasts.appendChild(x);
+    while (toasts.children.length > 3) toasts.firstElementChild!.remove();
+    setTimeout(() => x.remove(), 3200 + Math.min(3000, msg.length * 30));
   }
 
   // ── Input ──
@@ -527,7 +634,8 @@ export function runWard(root: HTMLElement, o: WardOpts) {
   scene.onPick = picked;
 
   actions(view, {
-    exit: () => o.onExit(),
+    exit: () => guard.ask(),
+    mood: () => { if (phase) toast(`${PACE[phase.mood].icon} ${PACE[phase.mood].name}${phase.note ? `: ${phase.note}` : ''}`); },
     gobed: (b) => go({ kind: 'bed', bed: Number(b.dataset.bed) }),
     unit: () => { if (where.kind === 'station' || where.kind === 'bed') { where = { kind: 'home' }; renderUnit(); } },
     station: () => go({ kind: 'station' }),
@@ -546,6 +654,7 @@ export function runWard(root: HTMLElement, o: WardOpts) {
 
   function begin() {
     started = true;
+    requestPlan();
     hud();
     render();
     toast('Your shift starts. A patient is being admitted to Bed 1.');
@@ -555,6 +664,7 @@ export function runWard(root: HTMLElement, o: WardOpts) {
   else begin();
 
   return () => {
+    guard.dispose();
     clearInterval(directorTimer);
     tickers.delete(tick);
     cases.forEach((k) => k?.card?.stop());

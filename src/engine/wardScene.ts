@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { SceneCtl, canvasTexture, glowTexture, disposeTree } from './gfx';
 import { ModelNurse } from './modelNurse';
 import { Patient, type PatientState } from './patient';
-import { loadModel, instance, fitted } from './models';
+import { loadModel, instance, fitted, type ModelName } from './models';
 import { MonitorScreen, PumpScreen, ChartScreen, SCREENS, type Reading, type ChartLine } from './devices';
 
 export type Pick = { kind: 'bed' | 'monitor' | 'pump'; bed: number } | { kind: 'station' };
@@ -35,6 +35,8 @@ interface Bay {
   x: number;
   slot: THREE.Group;
   patient: Patient | null;
+  /** The patient's model, kept so the bed can rebuild them once it knows its mattress height. */
+  patientModel: ModelName;
   mattressY: number;
   monitor: MonitorScreen;
   monitorObj: THREE.Group;
@@ -52,6 +54,8 @@ export class WardScene implements SceneCtl {
   chart = new ChartScreen(WS_H);
   /** Fraction of the screen covered by the bottom panel: the 3D view centres above it. */
   panel = 0.45;
+  /** Fraction covered by the top bar: close-ups (the monitor) keep clear of it too. */
+  top = 0;
   onPick?: (p: Pick) => void;
   private stationObj = new THREE.Group();
   private view: View = { kind: 'overview' };
@@ -182,7 +186,7 @@ export class WardScene implements SceneCtl {
     pumpObj.userData.pick = { kind: 'pump', bed: i } satisfies Pick;
     this.scene.add(pumpObj);
 
-    const bay: Bay = { x, slot, patient: null, mattressY: 0.62, monitor, monitorObj, pump, pumpObj, halo, status: 'empty' };
+    const bay: Bay = { x, slot, patient: null, patientModel: 'patient-man', mattressY: 0.62, monitor, monitorObj, pump, pumpObj, halo, status: 'empty' };
 
     loadModel('bed').then((g) => {
       const bed = fitted(instance(g), BED_LEN, 'x');
@@ -191,7 +195,7 @@ export class WardScene implements SceneCtl {
       const hit = new THREE.Raycaster(new THREE.Vector3(-0.3, 3, 0), new THREE.Vector3(0, -1, 0)).intersectObject(bed, true)[0];
       if (hit) bay.mattressY = hit.point.y;
       slot.add(bed);
-      if (bay.patient) { slot.remove(bay.patient.root); bay.patient = null; this.setPatient(i, true); }
+      if (bay.patient) { slot.remove(bay.patient.root); bay.patient = null; this.setPatient(i, true, bay.patientModel); }
     });
     loadModel('monitor').then((g) => { const m = fitted(instance(g), MONITOR_H); m.add(monitor.mesh); monitorObj.add(m); });
     loadModel('iv-pump').then((g) => { const m = fitted(instance(g), PUMP_H); m.add(pump.mesh); pumpObj.add(m); });
@@ -208,10 +212,11 @@ export class WardScene implements SceneCtl {
   // ── What the game changes ──
 
   /** Puts a patient in the bed, or empties it. */
-  setPatient(bed: number, present: boolean) {
+  setPatient(bed: number, present: boolean, model: ModelName = 'patient-man') {
     const b = this.bays[bed];
     if (present && !b.patient) {
-      b.patient = new Patient(-BED_LEN / 2 + 0.12, b.mattressY);
+      b.patientModel = model;
+      b.patient = new Patient(-BED_LEN / 2 + 0.12, b.mattressY, model);
       b.slot.add(b.patient.root);
     } else if (!present && b.patient) {
       b.slot.remove(b.patient.root);
@@ -275,7 +280,7 @@ export class WardScene implements SceneCtl {
   resize(w: number, h: number) {
     this.w = w; this.h = h;
     this.camera.aspect = w / h;
-    this.camera.setViewOffset(w, h, 0, (this.panel * h) / 2, w, h);
+    this.camera.setViewOffset(w, h, 0, ((this.panel - this.top) * h) / 2, w, h);
     this.camera.updateProjectionMatrix();
   }
 
@@ -348,7 +353,7 @@ export class WardScene implements SceneCtl {
       const normal = new THREE.Vector3(Math.sin(r.yaw) - (v.kind === 'station' ? 0.45 : 0), 0.18, Math.cos(r.yaw)).applyQuaternion(obj.quaternion);
       const w = (r.x1 - r.x0) * H;
       // Small screens (the pump) need more of the device around them to make sense.
-      const room = v.kind === 'pump' ? 4 : 1.5;
+      const room = v.kind === 'pump' ? 4 : v.kind === 'monitor' ? 1.22 : 1.5;
       return { target, dir: normal, width: w * room, height: (r.y1 - r.y0) * H * room };
     }
     // Overview: the whole unit if it fits, otherwise follow the nurse.
@@ -357,7 +362,7 @@ export class WardScene implements SceneCtl {
 
   private moveCamera(dt: number) {
     const f = this.framing();
-    const visH = Math.max(0.3, 1 - this.panel);
+    const visH = Math.max(0.3, 1 - this.panel - this.top);
     const vfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * visH);
     const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect);
     let dist = Math.max((f.width / 2) / Math.tan(hfov / 2), (f.height / 2) / Math.tan(vfov / 2));

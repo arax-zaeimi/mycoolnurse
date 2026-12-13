@@ -62,7 +62,14 @@ async function call<T>(path: string, body: Record<string, unknown>): Promise<T> 
 
 /** `cast`: the patient must match the 3D character in the bed (a key the server knows, e.g. 'older-man'). */
 export const startCase = (o: { unit: string; focus: Focus; level: number; province?: string; urls?: string[]; avoid?: string[]; cast?: string }) => call<SimCase>('/sim/start', o);
-export const nextStage = (id: string) => call<SimNext>('/sim/next', { id });
+/** `twist`: something unexpected the ward's shift plan wants to happen in this stage (a key the server knows). */
+export const nextStage = (id: string, twist?: string) => call<SimNext>('/sim/next', twist ? { id, twist } : { id });
+
+export type Mood = 'quiet' | 'steady' | 'busy' | 'chaotic';
+export interface ShiftPhase { minutes: number; mood: Mood; note: string; admit: boolean; twist: string; twistBed: number }
+export interface ShiftPlan { huddle: string; phases: ShiftPhase[] }
+/** The AI's plan for the next part of a ward shift: its pace, its admissions and its surprises. */
+export const planShift = (o: { unit: string; level: number; part: number; after?: Mood }) => call<ShiftPlan>('/sim/shift', o);
 export const sendAnswer = (id: string, answer: AnswerIn) => call<SimAnswer>('/sim/answer', { id, answer });
 /** The nurse has reached this patient: the answer clock starts now (a stage can wait while they're busy elsewhere). */
 export const markSeen = (id: string) => post<{ ok: true }>('/sim/seen', { id }).catch(() => {});

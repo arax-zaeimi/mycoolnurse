@@ -5,6 +5,7 @@
 //   POST /sim/answer  grades the current question and moves the difficulty level
 //   POST /sim/poll    the result of whatever the AI is working on for this case
 //   POST /sim/seen    the nurse has reached the patient: the answer clock starts now (the 3D ward)
+//   POST /sim/shift   starts planning the next part of a ward shift: its pace, admissions and surprises
 //
 // The AI can take longer than one web request may last (API Gateway stops at 30 s, and a
 // reasoning model planning an expert case can take a minute). So the AI work runs as a
@@ -21,10 +22,10 @@ import { getKeys } from '../keys.js';
 import { fetchLabel, fetchPage, isOfficialUrl, type Doc } from '../sources.js';
 import { AiError } from '../ai/types.js';
 import { adapt, clampLevel, expectedSeconds, paceOf, pointsFor, tierOf, trendOf, type Pace } from '../sim/levels.js';
-import { unitById, PROCEDURES, FOCUS, CASTS, type Focus } from '../sim/catalog.js';
-import { SIM_SYSTEM, planPrompt, stagePrompt, gradePrompt } from '../sim/prompt.js';
+import { unitById, PROCEDURES, FOCUS, CASTS, MOODS, TWISTS, type Focus, type Mood } from '../sim/catalog.js';
+import { SIM_SYSTEM, SHIFT_SYSTEM, planPrompt, stagePrompt, gradePrompt, shiftPrompt } from '../sim/prompt.js';
 import {
-  PLAN_SCHEMA, STAGE_SCHEMA, GRADE_SCHEMA, cleanPlan, cleanStage, cleanGrade, shuffleQuestion, gradeFixed,
+  PLAN_SCHEMA, STAGE_SCHEMA, GRADE_SCHEMA, SHIFT_SCHEMA, cleanPlan, cleanShift, cleanStage, cleanGrade, shuffleQuestion, gradeFixed,
   describeAnswer, publicStage, verifyCites, type Plan, type Stage, type AnswerIn,
 } from '../sim/schema.js';
 
@@ -44,10 +45,14 @@ interface Turn {
   /** The clock was restarted by /sim/seen (allowed once per stage). */
   seen?: boolean;
 }
-type JobKind = 'plan' | 'stage' | 'grade';
+type JobKind = 'plan' | 'stage' | 'grade' | 'shift';
 interface Job {
   kind: JobKind; state: 'running' | 'ready' | 'error'; startedAt: number;
   avoid?: string[];
+  /** stage: a key of TWISTS, from the ward's shift plan. */
+  twist?: string;
+  /** shift: which part of the shift, and how the last part ended. */
+  part?: number; after?: Mood;
   /** grade: the written answer, and when it was sent (answer time stops then, not after grading). */
   text?: string; submittedAt?: number;
   result?: unknown; error?: string; detail?: string;
@@ -205,8 +210,31 @@ export const next: Handler = async (req, caller, deps) => {
   if (!s.simEnabled) return err(503, 'off');
   const stop = await limited(req, caller, owner, s, deps.store);
   if (stop) return stop;
-  await launch(deps, sim, { kind: 'stage' });
+  const twist = typeof b.twist === 'string' && b.twist in TWISTS ? b.twist : undefined;
+  await launch(deps, sim, { kind: 'stage', twist });
   return PENDING;
+};
+
+/**
+ * The ward's pace, written by the AI: how the next part of the shift goes (quiet, steady,
+ * busy, chaotic), when admissions may come, and the surprises. Polled like a case.
+ */
+export const shift: Handler = async (req, caller, deps) => {
+  const { s, b, owner } = await ready(req, caller, deps.store);
+  if (!s.simEnabled) return err(503, 'off');
+  const unit = unitById(String(b.unit || ''));
+  if (!unit) return err(400, 'invalid', { detail: 'unit' });
+  const level = clampLevel(Number(b.level) || 2);
+  const after = MOODS.includes(b.after as Mood) ? (b.after as Mood) : undefined;
+  const part = Math.min(50, Math.max(1, Math.round(Number(b.part)) || 1));
+  const stop = await limited(req, caller, owner, s, deps.store);
+  if (stop) return stop;
+  const sim: Sim = {
+    id: randomUUID(), owner, unit: unit.id, focus: 'clinical', urls: [], level, startLevel: level, points: 0,
+    plan: null, turns: [], done: true, createdAt: new Date().toISOString(), job: null,
+  };
+  await launch(deps, sim, { kind: 'shift', part, after });
+  return ok({ id: sim.id, pending: true });
 };
 
 export const answer: Handler = async (req, caller, deps) => {
@@ -268,13 +296,17 @@ export async function runJob(deps: Deps, id: string): Promise<void> {
     const engine = simEngineOf(s);
     const keys = await getKeys();
     const unit = unitById(sim.unit)!;
-    const call = async (name: string, schema: Record<string, unknown>, prompt: string, docs: Doc[] = [], maxTokens = engine.maxTokens) => {
-      const r = await deps.json(keys, { ...engine, maxTokens }, { name, schema, system: SIM_SYSTEM, docs, prompt, timeoutMs: JOB_AI_TIMEOUT_MS });
+    const call = async (name: string, schema: Record<string, unknown>, prompt: string, docs: Doc[] = [], maxTokens = engine.maxTokens, system = SIM_SYSTEM) => {
+      const r = await deps.json(keys, { ...engine, maxTokens }, { name, schema, system, docs, prompt, timeoutMs: JOB_AI_TIMEOUT_MS });
       await deps.store.addUsage(day(), r.provider, r.model, r.usage.input, r.usage.output);
       return r.data;
     };
 
-    if (job.kind === 'plan') {
+    if (job.kind === 'shift') {
+      const plan = cleanShift(await call('sim_shift', SHIFT_SCHEMA, shiftPrompt({ unit, level: sim.level, after: job.after, part: job.part || 1 }), [], Math.min(engine.maxTokens, 4000), SHIFT_SYSTEM));
+      if (!plan) throw new AiError('failed', 'the shift plan came back empty');
+      job.result = plan;
+    } else if (job.kind === 'plan') {
       const plan = cleanPlan(await call('sim_plan', PLAN_SCHEMA, planPrompt({ unit, focus: sim.focus, level: sim.level, province: sim.province, avoid: job.avoid || [], cast: sim.cast ? CASTS[sim.cast] : undefined })));
       if (!plan) throw new AiError('failed', 'the plan came back incomplete');
       if (sim.focus === 'ngn') plan.stages_planned = 6;
@@ -285,7 +317,7 @@ export async function runJob(deps: Deps, id: string): Promise<void> {
       const docs = await docsFor(sim, plan);
       const answered = sim.turns.filter((t) => t.score !== undefined).map((t) => ({ score: t.score!, pace: t.pace || 'steady' as Pace }));
       const mustEnd = answered.length >= plan.stages_planned;
-      const stage = cleanStage(await call('sim_stage', STAGE_SCHEMA, stagePrompt({ unit, focus: sim.focus, plan, level: sim.level, trend: trendOf(answered), turns: sim.turns, mustEnd }), docs));
+      const stage = cleanStage(await call('sim_stage', STAGE_SCHEMA, stagePrompt({ unit, focus: sim.focus, plan, level: sim.level, trend: trendOf(answered), turns: sim.turns, mustEnd, twist: job.twist }), docs));
       if (!stage) throw new AiError('failed', 'the stage came back incomplete');
       // A case ends with a debrief: past the planned points a question is dropped,
       // and a debrief arriving early ends the case there.
