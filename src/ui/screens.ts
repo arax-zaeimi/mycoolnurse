@@ -69,6 +69,7 @@ export function home() {
       <div class="stage-space"><div class="say">Hi${save.name ? ', ' + esc(save.name) : ''}! Ready for tonight? 💪</div></div>
       <div class="logo"><span class="l1">MyCool</span><span class="l2">Nurse<em>✚</em></span></div>
       <p class="tagline">Survive the shift. Master the meds.</p>
+      <div class="home-side">
       <button class="motd" data-a="motd" style="--c1:${motd.c1}">
         ${buddyHTML(motd, 's')}
         <span><small>🌙 Tonight's buddy</small><b>${motd.name}</b><em>${motd.nick}</em></span>
@@ -88,6 +89,7 @@ export function home() {
           <button class="learn-tile std" data-a="standards"><span>🍁</span><b>Standards</b></button>
           <button class="learn-tile ncl" data-a="nclex"><span>🎓</span><b>NCLEX</b></button>
         </nav>
+      </div>
       </div>
     </section>`);
     root.appendChild(view);

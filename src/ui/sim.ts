@@ -17,6 +17,7 @@ import {
 import { QuestionCard, feedbackHTML, quotesHTML, KIND_ICON } from './caseQuestion';
 import { openFlag, flagButtonHTML } from './flag';
 import { guardExit } from './exitGuard';
+import { sideMode, onLayout } from './layout';
 
 export interface SimOpts {
   dept: Dept;
@@ -57,6 +58,15 @@ export function runSim(root: HTMLElement, o: SimOpts) {
   root.appendChild(view);
   const body = $(view, '[data-body]');
   const panel = $(view, '.sim-panel');
+  // Wide screens: the case is a column on the right (big.css); the unit centres beside it.
+  const layout = () => {
+    const side = sideMode();
+    scene.margins.right = side ? panel.offsetWidth : 0;
+    scene.margins.bottom = side ? 40 : 120;
+    scene.resize(view.clientWidth || window.innerWidth, view.clientHeight || window.innerHeight);
+  };
+  requestAnimationFrame(layout);
+  const stopLayout = onLayout(layout);
 
   let level = save.simLevel || 2.2;
   let shiftPoints = 0, cases = 0;
@@ -268,7 +278,7 @@ export function runSim(root: HTMLElement, o: SimOpts) {
   if (!save.simLevel) chooseStart(view, (lv) => { level = lv; save.simLevel = lv; persist(); hud(); newCase(); }, o.onExit);
   else { hud(); newCase(); }
 
-  return () => { guard.dispose(); card?.stop(); setScene(null); };
+  return () => { guard.dispose(); card?.stop(); stopLayout(); setScene(null); };
 }
 
 /** First live case: where to start. The level adapts from there. */

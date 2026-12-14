@@ -208,6 +208,8 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 .motd > span b { font-size: 17px; font-weight: 600; }
 .motd > span em { font-style: normal; font-size: 13px; color: var(--sun); }
 .motd > i { font-style: normal; font-size: 26px; color: var(--dim); }
+/* Groups the buddy and the buttons for the wide layout (big.css); on phones it adds nothing. */
+.home-side { display: contents; }
 .home-actions { display: flex; flex-direction: column; gap: 16px; }
 .home-actions .row .btn { font-size: 16px; padding: 13px 10px; flex-wrap: wrap; }
 

@@ -10,6 +10,8 @@ npm run dev          # opens on http://localhost:5173 and prints a Network URL
 ```
 
 Open the **Network URL** on your phone (same Wi‑Fi) to play it on Android or iPhone.
+
+The game fits phones, tablets and computers. Held upright, a phone gets the phone layout. Anything wider gets the whole window ([src/styles/big.css](src/styles/big.css)): menus turn into grids, Home puts the nurse beside the buttons, and in a case the panel becomes a column on the right so the 3D unit fills the rest ([src/ui/layout.ts](src/ui/layout.ts) decides when).
 Production build: `npm run build` → `dist/`.
 
 Shifts, NCLEX case studies and standards cases are written live by the AI on the server, so they need it (locally: `MOCK_LLM=1` gives a canned case, see [Running it locally](#running-it-locally)). The Drug Library, Academy, Med Squad and Suffix Smash work without it. The server also adds Ask Nova, nurse accounts with saved progress, and the admin dashboard (see [The server](#the-server)).

@@ -1,0 +1,93 @@
+/* ───────────── Tablets, laptops and phones held sideways ─────────────
+   Phones held upright keep the layout in game.css. Bigger screens get the whole window:
+   menus centre in a readable column and turn lists into grids, and the 3D unit fills the
+   screen with the case panel as a column on the right (src/ui/layout.ts, same query). */
+
+/* ── The whole window, no phone frame ── */
+@media (min-width: 600px), (orientation: landscape) {
+  #stage { max-width: none; width: 100%; height: 100dvh; border-radius: 0; box-shadow: none; }
+
+  /* Menus: a centred column (the scroll still reaches the edges on phones held sideways). */
+  .screen:not(.sim) {
+    --col: 760px;
+    padding-left: max(18px, var(--sl, 0px) + 18px, (100% - var(--col)) / 2);
+    padding-right: max(18px, var(--sr, 0px) + 18px, (100% - var(--col)) / 2);
+  }
+  .screen.depts, .screen.squad, .screen.learn { --col: 1120px; }
+}
+:root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); }
+
+/* ── Lists become grids once there's room for two cards side by side ── */
+@media (min-width: 760px) {
+  .dept-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-content: start; }
+  .squad-grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 14px; }
+  .lib-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-content: start; }
+  .lib-list > :not(.lib-card) { grid-column: 1 / -1; }
+  .tracks, .cj-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+}
+
+/* ── Home on a tall tablet: the same layout, a little roomier ── */
+@media (min-width: 600px) and (orientation: portrait) {
+  .screen.home { --col: 620px; }
+  .home .stage-space { flex-basis: clamp(260px, 34svh, 460px); }
+}
+
+/* ── Home on a wide screen: the nurse on the left, everything to do on the right ── */
+@media (orientation: landscape) and (min-width: 640px) {
+  .screen.home {
+    --col: 1180px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+    grid-template-rows: auto minmax(160px, 1fr) auto auto;
+    grid-template-areas: "top top" "stage side" "logo side" "tag side";
+    column-gap: clamp(20px, 5vw, 72px); align-content: stretch;
+  }
+  .home .topbar { grid-area: top; }
+  .home .stage-space { grid-area: stage; min-height: 160px; }
+  .home .logo { grid-area: logo; }
+  .home .tagline { grid-area: tag; margin-bottom: 0; }
+  .home .home-side { grid-area: side; align-self: center; display: flex; flex-direction: column; padding: 8px 0; }
+  .home .say { white-space: normal; max-width: 90%; text-align: center; }
+}
+/* Phones held sideways: short screens, so the logo shrinks and the four tiles share a row. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .screen.home { grid-template-rows: auto minmax(150px, 1fr) auto; grid-template-areas: "top top" "stage side" "logo side"; }
+  .home .tagline { display: none; }
+  .home .logo .l1 { font-size: 20px; }
+  .home .logo .l2 { font-size: 38px; }
+  .home .logo em { font-size: 24px; }
+  .home .motd { margin-bottom: 8px; padding-block: 4px; }
+  .home .home-actions { gap: 10px; }
+  .home .btn.big { padding: 12px 18px; font-size: 19px; }
+  .home .learn-tiles { grid-template-columns: repeat(4, 1fr); }
+  .home .learn-tile { padding-inline: 4px; }
+}
+
+/* ── Live cases and the 3D unit: the case panel becomes a column on the right ── */
+@media (min-width: 1000px), (orientation: landscape) and (min-width: 640px) {
+  .screen.sim { --side-w: clamp(320px, 36%, 460px); }
+  .screen.sim .sim-panel {
+    top: 0; left: auto; right: 0; bottom: 0; width: var(--side-w); transform: none;
+    border-radius: 0; border-top: 0; border-left: 2px solid rgba(255, 255, 255, .16);
+    box-shadow: -18px 0 40px rgba(0, 0, 0, .45);
+    padding-right: var(--sr);
+  }
+  .screen.sim .sim-body { padding-top: calc(var(--st) + 16px); }
+  .screen.sim .sim-hud { width: calc(100% - var(--side-w)); padding-left: calc(var(--sl) + 12px); }
+  .ward .ward-mood { left: calc(var(--sl) + 12px); }
+  .ward-toasts { left: calc((100% - var(--side-w)) / 2); max-width: min(440px, calc(100% - var(--side-w) - 32px)); }
+
+  /* Co-op: the team strip, help calls, chat buttons and chat stay over the 3D unit. */
+  .coop-team { right: var(--side-w); }
+  .coop-banners { right: calc(var(--side-w) + 12px); }
+  .coop-fab { right: calc(var(--side-w) + 12px); bottom: calc(var(--sb) + 16px); }
+  .coop-drawer {
+    left: auto; right: calc(var(--side-w) + 16px); bottom: 16px; width: min(360px, calc(100% - var(--side-w) - 32px));
+    height: min(70%, 600px); border-radius: 24px; border: 2px solid rgba(255, 255, 255, .16);
+  }
+}
+
+/* Phones held sideways: the side panel is narrow, so the case tabs tighten to fit their names. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .ward-tabs { gap: 3px; }
+  .ward-tabs button { padding-inline: 2px; font-size: 12px; letter-spacing: -.2px; }
+}

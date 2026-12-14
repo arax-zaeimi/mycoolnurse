@@ -86,6 +86,8 @@ export class WardScene implements SceneCtl {
   private station: THREE.Vector3;
   /** Fraction of the screen covered by the bottom panel: the 3D view centres above it. */
   panel = 0.45;
+  /** Fraction of the width covered by a side panel (wide screens): the view centres beside it. */
+  side = 0;
   /** Fraction covered by the top bar: close-ups (the monitor) keep clear of it too. */
   top = 0;
   onPick?: (p: Pick) => void;
@@ -404,7 +406,9 @@ export class WardScene implements SceneCtl {
   /** Screen position (px) of a point above a bed, for the alert bubbles. */
   anchor(bed: number) {
     const v = this.tmp.set(this.bedX[bed] ?? 0, 2.35, BED_Z).project(this.camera);
-    return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, visible: v.z < 1, offscreen: v.x < -1 ? -1 : v.x > 1 ? 1 : 0 };
+    // A side panel (wide screens) covers the right of the canvas: a bed under it is off screen too.
+    const right = 1 - 2 * this.side;
+    return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, visible: v.z < 1, offscreen: v.x < -1 ? -1 : v.x > right ? 1 : 0 };
   }
 
   // ── SceneCtl ──
@@ -412,7 +416,7 @@ export class WardScene implements SceneCtl {
   resize(w: number, h: number) {
     this.w = w; this.h = h;
     this.camera.aspect = w / h;
-    this.camera.setViewOffset(w, h, 0, ((this.panel - this.top) * h) / 2, w, h);
+    this.camera.setViewOffset(w, h, (this.side * w) / 2, ((this.panel - this.top) * h) / 2, w, h);
     this.camera.updateProjectionMatrix();
   }
 
@@ -497,7 +501,7 @@ export class WardScene implements SceneCtl {
     const f = this.framing();
     const visH = Math.max(0.3, 1 - this.panel - this.top);
     const vfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * visH);
-    const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect);
+    const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * this.camera.aspect * Math.max(0.3, 1 - this.side));
     let dist = Math.max((f.width / 2) / Math.tan(hfov / 2), (f.height / 2) / Math.tan(vfov / 2));
     if (this.view.kind === 'overview') {
       // A phone held upright can't show the whole unit legibly: show part of it, around the nurse.

@@ -1,11 +1,6 @@
 /* ───────────── Co-op shifts, chat, help calls, reports (src/ui/coop*.ts, flag.ts) ───────────── */
 
-/* Desktop: the 3D unit gets a wide stage; the decision panel stays a readable width. */
-@media (min-width: 900px) {
-  #stage.wide { max-width: min(1280px, 100vw - 48px); transition: max-width .3s ease; }
-  #stage.wide .ward .sim-panel { left: 50%; right: auto; width: min(640px, 100%); transform: translateX(-50%); border-radius: 28px 28px 0 0; }
-  #stage.wide .ward .sim-hud { max-width: 760px; margin: 0 auto; width: 100%; }
-}
+/* Wide screens: see big.css. */
 
 /* ── Home ── */
 .btn.coop-btn {
@@ -115,7 +110,7 @@
 .coop-fab .cf-ptt.rec { background: var(--red); border-color: #fff; animation: wardPulse .6s ease-in-out infinite alternate; transform: scale(1.12); }
 .coop-fab i { position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: var(--coral); font: 700 11.5px/20px inherit; font-style: normal; }
 
-/* Chat drawer: a sheet on phones, a side card on wide screens */
+/* Chat drawer: a sheet on phones, a card over the unit on wide screens (big.css) */
 .coop-drawer {
   position: absolute; z-index: 20; left: 0; right: 0; bottom: 0; height: min(70%, 560px); display: flex; flex-direction: column;
   border-radius: 24px 24px 0 0; background: #141a4a; border-top: 2px solid rgba(255, 255, 255, .16); box-shadow: 0 -18px 40px rgba(0, 0, 0, .5);
@@ -146,10 +141,6 @@
 /* 16px stops iPhone Safari zooming into the field */
 .cd-say input { flex: 1; min-width: 0; padding: 11px 14px; border-radius: 16px; border: 1.5px solid rgba(255, 255, 255, .2); background: rgba(0, 0, 0, .3); color: #fff; font-size: 16px; }
 .cd-say input:focus { outline: none; border-color: var(--teal); }
-@media (min-width: 900px) {
-  #stage.wide .coop-drawer { left: auto; right: 16px; bottom: 16px; width: 360px; height: min(70%, 600px); border-radius: 24px; border: 2px solid rgba(255, 255, 255, .16); }
-  #stage.wide .coop-fab { bottom: 24px; }
-}
 
 /* Help calls */
 .coop-banners { position: absolute; z-index: 15; left: 12px; right: 12px; top: calc(var(--hud-b, calc(var(--st) + 66px)) + 84px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }

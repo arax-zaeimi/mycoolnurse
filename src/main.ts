@@ -8,6 +8,7 @@ import './styles/academy.css';
 import './styles/sim.css';
 import './styles/ward.css';
 import './styles/coop.css';
+import './styles/big.css'; // last: tablets, laptops, phones held sideways
 import { sfx } from './core/fx';
 import { home } from './ui/screens';
 import { completeSignIn } from './net/api';
