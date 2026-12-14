@@ -29,6 +29,7 @@ import { guardExit } from './exitGuard';
 import { openFlag, flagButtonHTML } from './flag';
 import { CoopHud } from './coopHud';
 import { shareInvite } from './invite';
+import { sideMode, onLayout } from './layout';
 import type { RoomLink, RoomEvent } from '../net/room';
 import {
   startCase, nextStage, sendAnswer, markSeen, planShift, SimError, SIM_ERRORS,
@@ -121,9 +122,6 @@ export function runWard(root: HTMLElement, o: WardOpts) {
   const host = () => !link || link.isHost;
   const scene = new WardScene(BEDS, myMember()?.color);
   setScene(scene);
-  // On a computer the unit gets the whole width (the phone frame is too narrow for 8 beds).
-  const stageEl = document.getElementById('stage');
-  stageEl?.classList.add('wide');
   const view = el(`
   <section class="screen sim ward${coop ? ' coop' : ''}" style="--dept:${o.dept.color};--dept-d:${o.dept.dark}">
     <div class="sim-hud">
@@ -199,16 +197,25 @@ export function runWard(root: HTMLElement, o: WardOpts) {
     const tp = view.querySelector('[data-team]');
     if (tp) tp.textContent = teamPoints.toLocaleString();
   };
-  /** The panel's height (fraction of the screen); the 3D view centres above it. */
+  /**
+   * The panel's height (fraction of the screen); the 3D view centres above it. On wide
+   * screens the panel is a column on the right instead (big.css) and the view centres beside it.
+   */
+  let panelF = 0.36;
   function setPanel(f: number) {
-    panel.style.top = `${Math.round((1 - f) * 100)}%`;
-    view.style.setProperty('--pf', String(f));
+    panelF = f;
+    const side = sideMode();
+    const w = view.clientWidth || window.innerWidth;
+    panel.style.top = side ? '' : `${Math.round((1 - f) * 100)}%`;
+    view.style.setProperty('--pf', String(side ? 0 : f));
     // Co-op overlays sit just under the top bar, however tall it wraps.
     { const hb = $(view, '.sim-hud'); view.style.setProperty('--hud-b', `${hb.offsetTop + hb.offsetHeight}px`); }
-    scene.panel = f;
+    scene.panel = side ? 0 : f;
+    scene.side = side ? panel.offsetWidth / w : 0;
     scene.top = Math.min(0.25, hudBottom() / (view.clientHeight || window.innerHeight));
-    scene.resize(view.clientWidth || window.innerWidth, view.clientHeight || window.innerHeight);
+    scene.resize(w, view.clientHeight || window.innerHeight);
   }
+  const stopLayout = onLayout(() => setPanel(panelF));
 
   const bubbleEls = Array.from({ length: BEDS }, (_, i) => {
     const b = el(`<button class="ward-bubble" data-a="gobed" data-bed="${i}"></button>`);
@@ -244,7 +251,8 @@ export function runWard(root: HTMLElement, o: WardOpts) {
       if (b.textContent !== label) b.textContent = label;
       // Keep the bubble on screen and below the top bar.
       const half = b.offsetWidth / 2 + 8;
-      const x = Math.min(Math.max(a.x, half), view.clientWidth - half);
+      // Kept clear of the side panel on wide screens.
+      const x = Math.min(Math.max(a.x, half), view.clientWidth * (1 - scene.side) - half);
       // Edge alerts get their own row each, so two never cover each other.
       const y = a.offscreen ? hudBottom() + b.offsetHeight + 60 + (i % 4) * (b.offsetHeight + 8) : Math.max(a.y, hudBottom() + b.offsetHeight + 10);
       b.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
@@ -1036,7 +1044,7 @@ export function runWard(root: HTMLElement, o: WardOpts) {
     cases.forEach((k) => k?.card?.stop());
     hud?.dispose();
     link?.close();
-    stageEl?.classList.remove('wide');
+    stopLayout();
     setScene(null);
   };
 }

@@ -87,7 +87,8 @@ export class UnitScene implements SceneCtl {
   camera = new THREE.OrthographicCamera(-5, 5, 10, -10, 0.1, 100);
   nurse = makeNurse();
   beds: Bed[] = [];
-  margins = { top: 150, bottom: 120 };
+  /** Pixels kept clear of the unit: the HUD above, the case panel below or (wide screens) to the right. */
+  margins = { top: 150, bottom: 120, right: 0 };
   onBedTap?: (i: number) => void;
   onMugTap?: () => void;
   private w = 400;
@@ -524,10 +525,11 @@ export class UnitScene implements SceneCtl {
       miny = Math.min(miny, v.y); maxy = Math.max(maxy, v.y);
     }
     const availH = Math.max(100, this.h - this.margins.top - this.margins.bottom);
-    const s = Math.max((maxx - minx) / this.w, (maxy - miny) / availH) * 1.02;
+    const availW = Math.max(100, this.w - this.margins.right);
+    const s = Math.max((maxx - minx) / availW, (maxy - miny) / availH) * 1.02;
     const cx = (minx + maxx) / 2;
-    cam.left = cx - (this.w * s) / 2;
-    cam.right = cx + (this.w * s) / 2;
+    cam.left = cx - (availW * s) / 2;
+    cam.right = cam.left + this.w * s;
     let top = maxy + this.margins.top * s;
     let bottom = miny - this.margins.bottom * s;
     const extra = this.h * s - (top - bottom);
