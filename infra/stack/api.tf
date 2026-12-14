@@ -64,6 +64,13 @@ resource "aws_iam_role_policy" "api" {
         Action   = "lambda:InvokeFunction"
         Resource = aws_lambda_function.api.arn
       },
+      {
+        # Co-op shifts: push each event to the nurses' live connections.
+        Sid      = "LiveFeed"
+        Effect   = "Allow"
+        Action   = "execute-api:ManageConnections"
+        Resource = "${aws_apigatewayv2_api.live.execution_arn}/${aws_apigatewayv2_stage.live.name}/POST/@connections/*"
+      },
     ]
   })
 }
@@ -76,7 +83,8 @@ resource "aws_lambda_function" "api" {
   handler          = "index.handler"
   filename         = data.archive_file.server.output_path
   source_code_hash = data.archive_file.server.output_base64sha256
-  memory_size      = 512
+  # More memory also means a faster CPU: quicker cold starts and JSON work for co-op shifts.
+  memory_size = 1024
   # Web requests are still cut at 30 s by the HTTP API, and the code keeps its own AI calls
   # inside that. The longer limit is for background jobs (live cases), which get 4 minutes.
   timeout = 300
@@ -87,6 +95,7 @@ resource "aws_lambda_function" "api" {
       USER_POOL_ID        = aws_cognito_user_pool.main.id
       USER_POOL_CLIENT_ID = aws_cognito_user_pool_client.app.id
       KEY_PARAM_PREFIX    = "/${var.name}"
+      WS_ENDPOINT         = "https://${aws_apigatewayv2_api.live.id}.execute-api.${var.region}.amazonaws.com/${aws_apigatewayv2_stage.live.name}"
     }
   }
 
@@ -129,9 +138,10 @@ resource "aws_apigatewayv2_stage" "api" {
   name        = "$default"
   auto_deploy = true
   # A ceiling for the whole API, on top of the app's own per-nurse limits.
+  # Co-op shifts send a request for each move and message, so this is higher than a solo game needs.
   default_route_settings {
-    throttling_burst_limit = 40
-    throttling_rate_limit  = 20
+    throttling_burst_limit = 100
+    throttling_rate_limit  = 50
   }
 }
 
@@ -148,4 +158,44 @@ resource "aws_lambda_permission" "api" {
 resource "aws_lambda_function_event_invoke_config" "api" {
   function_name          = aws_lambda_function.api.function_name
   maximum_retry_attempts = 0
+}
+
+# ── The live feed for co-op shifts: a WebSocket API on the same function ──
+# The app connects with ?room=<id>&auth=<token>; the function checks both on $connect and
+# pushes each room event to every connection in the room.
+resource "aws_apigatewayv2_api" "live" {
+  name                       = "${var.name}-live"
+  protocol_type              = "WEBSOCKET"
+  route_selection_expression = "$request.body.action"
+}
+
+resource "aws_apigatewayv2_integration" "live" {
+  api_id           = aws_apigatewayv2_api.live.id
+  integration_type = "AWS_PROXY"
+  integration_uri  = aws_lambda_function.api.invoke_arn
+}
+
+resource "aws_apigatewayv2_route" "live" {
+  for_each  = toset(["$connect", "$disconnect", "$default"])
+  api_id    = aws_apigatewayv2_api.live.id
+  route_key = each.value
+  target    = "integrations/${aws_apigatewayv2_integration.live.id}"
+}
+
+resource "aws_apigatewayv2_stage" "live" {
+  api_id      = aws_apigatewayv2_api.live.id
+  name        = "live"
+  auto_deploy = true
+  default_route_settings {
+    throttling_burst_limit = 100
+    throttling_rate_limit  = 50
+  }
+}
+
+resource "aws_lambda_permission" "live" {
+  statement_id  = "WebSocketApi"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.api.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.live.execution_arn}/*/*"
 }

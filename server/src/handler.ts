@@ -1,4 +1,7 @@
-// AWS Lambda entry point (API Gateway HTTP API, payload format 2.0).
+// AWS Lambda entry point. One function serves three kinds of event:
+//   - the HTTP API (API Gateway, payload format 2.0): every route in app.ts
+//   - the WebSocket API: co-op shifts' live connections ($connect, $disconnect, messages)
+//   - its own background jobs (a live case's AI work, see defer below)
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import { route } from './app.js';
 import { DynamoStore } from './store.js';
@@ -6,10 +9,15 @@ import { CognitoUsers } from './users.js';
 import { answer } from './ai/engine.js';
 import { completeJson } from './ai/json.js';
 import { runJob } from './routes/sim.js';
+import { connect, disconnect, announce } from './routes/rooms.js';
+import { callerFrom } from './auth.js';
+import { flushMetrics, log } from './obs.js';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
+import { ApiGatewayManagementApiClient, PostToConnectionCommand } from '@aws-sdk/client-apigatewaymanagementapi';
 import type { Deps } from './http.js';
 
 const lambda = new LambdaClient({});
+let ws: ApiGatewayManagementApiClient | null = null;
 
 /**
  * A case's AI job runs in a second, asynchronous invocation of this same function, which
@@ -28,18 +36,65 @@ async function defer(simId: string) {
   }
 }
 
-const deps: Deps = { store: new DynamoStore(process.env.TABLE_NAME!), users: new CognitoUsers(process.env.USER_POOL_ID!), answer, json: completeJson, defer };
+/** Sends to WebSocket connections; returns the ones that have closed. */
+async function push(ids: string[], payload: string): Promise<string[]> {
+  if (!process.env.WS_ENDPOINT) return [];
+  ws ??= new ApiGatewayManagementApiClient({ endpoint: process.env.WS_ENDPOINT });
+  const data = Buffer.from(payload);
+  const gone: string[] = [];
+  await Promise.all(ids.map(async (id) => {
+    try { await ws!.send(new PostToConnectionCommand({ ConnectionId: id, Data: data })); }
+    catch (e) { if ((e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 410 || (e as Error).name === 'GoneException') gone.push(id); else console.error('push failed', (e as Error).message); }
+  }));
+  return gone;
+}
 
-export async function handler(ev: APIGatewayProxyEventV2 | { simJob: string }): Promise<APIGatewayProxyStructuredResultV2 | void> {
-  if ('simJob' in ev) return runJob(deps, ev.simJob);
-  const body = ev.body ? (ev.isBase64Encoded ? Buffer.from(ev.body, 'base64').toString('utf8') : ev.body) : null;
+const deps: Deps = { store: new DynamoStore(process.env.TABLE_NAME!), users: new CognitoUsers(process.env.USER_POOL_ID!), answer, json: completeJson, defer, push };
+
+interface WsEvent {
+  requestContext: { eventType: 'CONNECT' | 'DISCONNECT' | 'MESSAGE'; connectionId: string; routeKey: string };
+  queryStringParameters?: Record<string, string | undefined>;
+  body?: string;
+}
+
+async function onSocket(ev: WsEvent): Promise<APIGatewayProxyStructuredResultV2> {
+  const { eventType, connectionId } = ev.requestContext;
+  try {
+    if (eventType === 'CONNECT') {
+      // Browsers can't set headers on a WebSocket, so the sign-in comes in the query string.
+      const q = ev.queryStringParameters || {};
+      const caller = await callerFrom(q.auth);
+      if (!caller || caller === 'invalid' || !q.room) return { statusCode: 401 };
+      return { statusCode: (await connect(deps, connectionId, caller, q.room)) ? 200 : 403 };
+    }
+    if (eventType === 'DISCONNECT') { await disconnect(deps, connectionId); return { statusCode: 200 }; }
+    // Messages: "hello" once the socket is open (the others see this nurse come online); "ping" keeps it open.
+    const m = JSON.parse(ev.body || '{}') as { action?: string };
+    if (m.action === 'hello') {
+      const c = await deps.store.getItem<{ room: string; sub: string }>('CONN#' + connectionId, 'S');
+      if (c) await announce(deps, c.room, c.sub);
+    }
+    return { statusCode: 200 };
+  } catch (e) {
+    await log(deps.store, { level: 'error', kind: 'room', msg: `WebSocket ${eventType} failed: ${(e as Error).message}` });
+    return { statusCode: 500 };
+  } finally {
+    await flushMetrics(deps.store);
+  }
+}
+
+export async function handler(ev: APIGatewayProxyEventV2 | { simJob: string } | WsEvent): Promise<APIGatewayProxyStructuredResultV2 | void> {
+  if ('simJob' in ev) { await runJob(deps, ev.simJob); return flushMetrics(deps.store, true); }
+  if ('eventType' in ev.requestContext) return onSocket(ev as WsEvent);
+  const e = ev as APIGatewayProxyEventV2;
+  const body = e.body ? (e.isBase64Encoded ? Buffer.from(e.body, 'base64').toString('utf8') : e.body) : null;
   const res = await route({
-    method: ev.requestContext.http.method,
-    path: ev.rawPath.replace(/\/+$/, '') || '/',
-    query: ev.queryStringParameters || {},
-    headers: ev.headers || {},
+    method: e.requestContext.http.method,
+    path: e.rawPath.replace(/\/+$/, '') || '/',
+    query: e.queryStringParameters || {},
+    headers: e.headers || {},
     body,
-    ip: ev.requestContext.http.sourceIp,
+    ip: e.requestContext.http.sourceIp,
   }, deps);
   if (res.status === 204) return { statusCode: 204, headers: res.headers };
   return {

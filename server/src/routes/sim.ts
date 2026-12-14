@@ -17,7 +17,9 @@
 import { randomUUID } from 'node:crypto';
 import { ok, err, parse, day, type Handler, type Req, type Res, type Deps } from '../http.js';
 import type { Caller } from '../auth.js';
-import { getSettings, simEngineOf, type Settings } from '../settings.js';
+import { getSettings, simEngineOf, shiftEngineOf, type Settings } from '../settings.js';
+import { metered, BudgetError, BUDGET_CODES } from '../budget.js';
+import { isMember, emit } from './rooms.js';
 import { getKeys } from '../keys.js';
 import { fetchLabel, fetchPage, isOfficialUrl, type Doc } from '../sources.js';
 import { AiError } from '../ai/types.js';
@@ -56,6 +58,8 @@ interface Job {
   /** grade: the written answer, and when it was sent (answer time stops then, not after grading). */
   text?: string; submittedAt?: number;
   result?: unknown; error?: string; detail?: string;
+  /** Who asked for it: their daily AI cap pays for it ("u:<sub>" or "d:<device>"). */
+  who?: string;
 }
 interface Sim {
   id: string; owner: string; unit: string; focus: Focus; province?: string; urls: string[];
@@ -63,6 +67,8 @@ interface Sim {
   cast?: string;
   level: number; startLevel: number; points: number; plan: Plan | null; turns: Turn[]; done: boolean; createdAt: string;
   job: Job | null;
+  /** A co-op shift's patient: every nurse in the room may work it. */
+  room?: string;
 }
 
 const AI_ERRORS = { no_key: 'off', key_rejected: 'ai_unavailable', failed: 'ai_error' } as const;
@@ -90,16 +96,20 @@ async function ready(req: Req, caller: Caller | null, store: Deps['store']) {
   return { s, b, owner: ownerOf(caller, b.device) };
 }
 
-async function load(store: Deps['store'], id: unknown, owner: string): Promise<Sim | Res> {
+async function load(deps: Deps, id: unknown, owner: string, caller: Caller | null): Promise<Sim | Res> {
   if (typeof id !== 'string' || !/^[\w-]{10,60}$/.test(id)) return err(400, 'invalid', { detail: 'case id' });
-  const sim = await store.getSim<Sim>(id);
-  if (!sim || sim.owner !== owner) return err(404, 'case_gone');
+  const sim = await deps.store.getSim<Sim>(id);
+  if (!sim) return err(404, 'case_gone');
+  if (sim.room) {
+    if (!caller || !(await isMember(deps, sim.room, caller.sub))) return err(404, 'case_gone');
+  } else if (sim.owner !== owner) return err(404, 'case_gone');
   return sim;
 }
 const isSim = (x: Sim | Res): x is Sim => 'owner' in x;
 
 /** Records a job and hands it to the background. */
-async function launch(deps: Deps, sim: Sim, job: Omit<Job, 'state' | 'startedAt'>) {
+async function launch(deps: Deps, sim: Sim, job: Omit<Job, 'state' | 'startedAt'>, who: string) {
+  job.who = who;
   sim.job = { ...job, state: 'running', startedAt: Date.now() };
   await deps.store.putSim(sim.id, sim, TTL_SEC);
   await deps.defer(sim.id);
@@ -176,7 +186,11 @@ function settle(sim: Sim, turn: Turn, a: AnswerIn, score: number, submittedAt: n
 
 export const start: Handler = async (req, caller, deps) => {
   const { s, b, owner } = await ready(req, caller, deps.store);
+  if (s.maintenance) return err(503, 'maintenance');
   if (!s.simEnabled) return err(503, 'off');
+  // A co-op shift's patient belongs to the room.
+  const room = typeof b.room === 'string' ? b.room : '';
+  if (room && (!caller || !(await isMember(deps, room, caller.sub)))) return err(403, 'not_in_room');
   const unit = unitById(String(b.unit || ''));
   const focus = String(b.focus || 'clinical') as Focus;
   if (!unit || !(focus in FOCUS)) return err(400, 'invalid', { detail: 'unit or focus' });
@@ -189,16 +203,16 @@ export const start: Handler = async (req, caller, deps) => {
   const stop = await limited(req, caller, owner, s, deps.store);
   if (stop) return stop;
   const sim: Sim = {
-    id: randomUUID(), owner, unit: unit.id, focus, province, urls, cast, level, startLevel: level, points: 0,
-    plan: null, turns: [], done: false, createdAt: new Date().toISOString(), job: null,
+    id: randomUUID(), owner: room ? 'room:' + room : owner, unit: unit.id, focus, province, urls, cast, level, startLevel: level, points: 0,
+    plan: null, turns: [], done: false, createdAt: new Date().toISOString(), job: null, ...(room ? { room } : {}),
   };
-  await launch(deps, sim, { kind: 'plan', avoid });
+  await launch(deps, sim, { kind: 'plan', avoid }, owner);
   return ok({ id: sim.id, pending: true });
 };
 
 export const next: Handler = async (req, caller, deps) => {
   const { s, b, owner } = await ready(req, caller, deps.store);
-  const sim = await load(deps.store, b.id, owner);
+  const sim = await load(deps, b.id, owner, caller);
   if (!isSim(sim)) return sim;
   const busy = await jobReply(deps.store, sim);
   if (busy) return busy;
@@ -207,11 +221,12 @@ export const next: Handler = async (req, caller, deps) => {
   const last = sim.turns[sim.turns.length - 1];
   // Asked again before answering (a reload, a lost reply): the same stage, not a new one.
   if (last?.stage.question && last.answer === undefined) return ok({ stage: publicStage(last.stage), n: sim.turns.length, planned: sim.plan.stages_planned, level: sim.level, done: false });
+  if (s.maintenance) return err(503, 'maintenance');
   if (!s.simEnabled) return err(503, 'off');
   const stop = await limited(req, caller, owner, s, deps.store);
   if (stop) return stop;
   const twist = typeof b.twist === 'string' && b.twist in TWISTS ? b.twist : undefined;
-  await launch(deps, sim, { kind: 'stage', twist });
+  await launch(deps, sim, { kind: 'stage', twist }, owner);
   return PENDING;
 };
 
@@ -221,6 +236,7 @@ export const next: Handler = async (req, caller, deps) => {
  */
 export const shift: Handler = async (req, caller, deps) => {
   const { s, b, owner } = await ready(req, caller, deps.store);
+  if (s.maintenance) return err(503, 'maintenance');
   if (!s.simEnabled) return err(503, 'off');
   const unit = unitById(String(b.unit || ''));
   if (!unit) return err(400, 'invalid', { detail: 'unit' });
@@ -233,13 +249,13 @@ export const shift: Handler = async (req, caller, deps) => {
     id: randomUUID(), owner, unit: unit.id, focus: 'clinical', urls: [], level, startLevel: level, points: 0,
     plan: null, turns: [], done: true, createdAt: new Date().toISOString(), job: null,
   };
-  await launch(deps, sim, { kind: 'shift', part, after });
+  await launch(deps, sim, { kind: 'shift', part, after }, owner);
   return ok({ id: sim.id, pending: true });
 };
 
 export const answer: Handler = async (req, caller, deps) => {
   const { s, b, owner } = await ready(req, caller, deps.store);
-  const sim = await load(deps.store, b.id, owner);
+  const sim = await load(deps, b.id, owner, caller);
   if (!isSim(sim)) return sim;
   if (sim.job?.state === 'running') return PENDING;
   const turn = sim.turns[sim.turns.length - 1];
@@ -252,17 +268,18 @@ export const answer: Handler = async (req, caller, deps) => {
     if (text.length < 3) return err(400, 'empty');
     const stop = await limited(req, caller, owner, s, deps.store);
     if (stop) return stop;
-    await launch(deps, sim, { kind: 'grade', text, submittedAt: Date.now() });
+    await launch(deps, sim, { kind: 'grade', text, submittedAt: Date.now() }, owner);
     return PENDING;
   }
   const result = settle(sim, turn, a, gradeFixed(q, a), Date.now());
   await deps.store.putSim(sim.id, sim, TTL_SEC);
+  await announce(deps, sim, owner, result, a);
   return ok(result);
 };
 
 export const poll: Handler = async (req, caller, deps) => {
   const { b, owner } = await ready(req, caller, deps.store);
-  const sim = await load(deps.store, b.id, owner);
+  const sim = await load(deps, b.id, owner, caller);
   if (!isSim(sim)) return sim;
   return (await jobReply(deps.store, sim)) || err(409, 'nothing_pending');
 };
@@ -274,7 +291,7 @@ export const poll: Handler = async (req, caller, deps) => {
  */
 export const seen: Handler = async (req, caller, deps) => {
   const { b, owner } = await ready(req, caller, deps.store);
-  const sim = await load(deps.store, b.id, owner);
+  const sim = await load(deps, b.id, owner, caller);
   if (!isSim(sim)) return sim;
   const last = sim.turns[sim.turns.length - 1];
   if (!last?.stage.question || last.answer !== undefined || last.seen || sim.job) return err(409, 'nothing_to_see');
@@ -283,6 +300,15 @@ export const seen: Handler = async (req, caller, deps) => {
   await deps.store.putSim(sim.id, sim, TTL_SEC);
   return ok({ ok: true });
 };
+
+/** In a co-op shift, everyone hears how an answer went (the key stays here; they get it when they look). */
+async function announce(deps: Deps, sim: Sim, who: string, r: ReturnType<typeof settle>, a: AnswerIn) {
+  if (!sim.room) return;
+  await emit(deps, sim.room, who.replace(/^u:/, ''), {
+    type: 'answered', sim: sim.id, n: sim.turns.length, score: r.score, points: r.points, pace: r.pace, level: r.level,
+    answer: a, result: r,
+  }).catch((e) => console.error('room announce failed', (e as Error).message));
+}
 
 // ── The background job ──
 
@@ -293,12 +319,13 @@ export async function runJob(deps: Deps, id: string): Promise<void> {
   if (!sim || !job || job.state !== 'running') return;
   try {
     const s = await getSettings(deps.store);
-    const engine = simEngineOf(s);
+    const engine = job.kind === 'shift' ? shiftEngineOf(s) : simEngineOf(s);
     const keys = await getKeys();
     const unit = unitById(sim.unit)!;
+    const who = job.who || (sim.owner.startsWith('room:') ? '' : sim.owner);
     const call = async (name: string, schema: Record<string, unknown>, prompt: string, docs: Doc[] = [], maxTokens = engine.maxTokens, system = SIM_SYSTEM) => {
-      const r = await deps.json(keys, { ...engine, maxTokens }, { name, schema, system, docs, prompt, timeoutMs: JOB_AI_TIMEOUT_MS });
-      await deps.store.addUsage(day(), r.provider, r.model, r.usage.input, r.usage.output);
+      const r = await metered(deps.store, s, { feature: job.kind === 'shift' ? 'shift' : 'case', who, engine: { ...engine, maxTokens } },
+        (e) => deps.json(keys, e, { name, schema, system, docs, prompt, timeoutMs: JOB_AI_TIMEOUT_MS }));
       return r.data;
     };
 
@@ -335,10 +362,18 @@ export async function runJob(deps: Deps, id: string): Promise<void> {
     } else {
       const turn = sim.turns[sim.turns.length - 1];
       const g = cleanGrade(await call('sim_grade', GRADE_SCHEMA, gradePrompt({ stage: turn.stage, text: job.text || '' }), [], Math.min(engine.maxTokens, 4000)));
-      job.result = settle(sim, turn, { text: job.text }, g.score, job.submittedAt || Date.now(), g);
+      const r = settle(sim, turn, { text: job.text }, g.score, job.submittedAt || Date.now(), g);
+      job.result = r;
+      await announce(deps, sim, job.who || '', r, { text: job.text });
     }
     job.state = 'ready';
   } catch (e) {
+    if (e instanceof BudgetError) {
+      job.state = 'error';
+      job.error = BUDGET_CODES[e.scope];
+      await deps.store.putSim(sim.id, sim, TTL_SEC);
+      return;
+    }
     const code = e instanceof AiError ? e.code : 'failed';
     console.error('sim job failed:', job.kind, code, (e as Error).message);
     job.state = 'error';

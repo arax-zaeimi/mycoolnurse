@@ -20,6 +20,8 @@ export interface Deps {
   store: Store; users: Users; answer: AnswerFn; json: JsonFn;
   /** Runs a case's AI job (routes/sim.ts runJob) in the background, after the reply. */
   defer: (simId: string) => Promise<void>;
+  /** Sends a message to live connections (co-op shifts); returns those that are gone. Absent in tests. */
+  push?: (connIds: string[], payload: string) => Promise<string[]>;
 }
 
 /** A route handler. `caller` is null for guests. */

@@ -142,6 +142,7 @@ resource "aws_s3_object" "config" {
   cache_control = "no-cache"
   content = jsonencode({
     apiUrl = aws_apigatewayv2_api.api.api_endpoint
+    wsUrl  = "${aws_apigatewayv2_api.live.api_endpoint}/${aws_apigatewayv2_stage.live.name}"
     auth = {
       domain   = "${aws_cognito_user_pool_domain.main.domain}.auth.${var.region}.amazoncognito.com"
       clientId = aws_cognito_user_pool_client.app.id
