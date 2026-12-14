@@ -62,7 +62,7 @@ variable "extra_origins" {
 }
 
 variable "custom_domain" {
-  description = "Host name to serve the game on, for example mycoolnurse.zaeimi.dev. Empty keeps only the CloudFront address. The DNS lives outside AWS, so see the README for the two-step set-up."
+  description = "Host name to serve the game on, for example mycoolnurse.zaeimi.dev. Set it to "" to keep only the CloudFront address. The DNS lives outside AWS, so see the README for the two-step set-up."
   type        = string
-  default     = ""
+  default     = "mycoolnurse.zaeimi.dev"
 }
