@@ -7,6 +7,8 @@
   background: linear-gradient(135deg, var(--violet), var(--sky)); box-shadow: 0 6px 0 var(--violet-d);
   font-size: 17px; padding-block: 13px;
 }
+.home .join-link { margin: -8px auto -4px; font-size: 14.5px; }
+.start-sheet .coop-err { margin: 0; }
 .banner {
   padding: 10px 14px; border-radius: 16px; font-size: 14px; font-weight: 500; line-height: 1.35;
   background: rgba(76, 201, 255, .16); border: 1.5px solid rgba(76, 201, 255, .45);
@@ -28,16 +30,7 @@
 }
 .code-in:focus { outline: none; border-color: var(--teal); }
 .coop-err { margin-top: 10px; color: #ffb3c0; font-size: 14px; }
-.coop-units { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
-.coop-unit {
-  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 6px; border-radius: 18px;
-  background: linear-gradient(160deg, var(--c), var(--d)); box-shadow: 0 4px 0 rgba(0, 0, 0, .3); color: var(--navy);
-  transition: transform .15s;
-}
-.coop-unit span { font-size: 26px; }
-.coop-unit b { font-size: 13.5px; font-weight: 600; text-align: center; line-height: 1.15; }
-.coop-unit:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, .3); }
-.coop-unit.busy { opacity: .6; pointer-events: none; }
+.btn.busy { opacity: .6; pointer-events: none; }
 
 .lobby-code { text-align: center; padding: 16px; border-radius: 24px; background: linear-gradient(160deg, var(--dept), var(--dept-d)); color: var(--navy); }
 .lobby-code small { display: block; font-weight: 600; opacity: .8; }

@@ -1,6 +1,7 @@
-// Co-op shifts: start one (pick a unit) or join one with a code, wait in the lobby while friends
-// arrive and pick their scrub colours, then the charge nurse (host) starts the shift and
-// everyone goes into the same unit.
+// Co-op shifts. There is one Start Shift: after picking a unit, the nurse plays solo or taps
+// "Invite nurses", which opens a room (hostShift). Friends join with the invite link or a code
+// (the join screen below), wait in the lobby while they pick their scrub colours, then the charge
+// nurse (host) starts the shift and everyone goes into the same unit.
 import { go } from './router';
 import { el, $, actions } from './dom';
 import { esc } from './html';
@@ -22,14 +23,35 @@ const COLORS: [string, string][] = [
 
 const cleanCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 
-// ─────────────────────── ENTRY ───────────────────────
-/** The co-op screen: start a shift or join one. `code` comes from an invite link. */
+// ─────────────────────── WHO CAN PLAY CO-OP ───────────────────────
+export interface Blocker { msg: string; signIn?: boolean }
+
+/** Why co-op can't run right now, or null when it can. */
+export async function coopBlocker(): Promise<Blocker | null> {
+  const [c, st] = await Promise.all([config(), appStatus()]);
+  if (!c) return { msg: 'Co-op shifts need the MyCoolNurse server, and this copy of the app runs offline.' };
+  if (!me()) return { msg: 'Sign in to invite nurses or join their shifts. Your teammates see your first name only.', signIn: true };
+  if (st?.maintenance) return { msg: 'MyCoolNurse is under maintenance. Back soon!' };
+  if (st && !st.coop) return { msg: 'Co-op shifts are switched off right now. Try again later.' };
+  return null;
+}
+
+// ─────────────────────── HOST ───────────────────────
+/** Opens a co-op room on this unit and goes to its lobby. Returns why it couldn't, if it couldn't. */
+export async function hostShift(unit: string, back: () => void): Promise<Blocker | null> {
+  const b = await coopBlocker();
+  if (b) return b;
+  try { lobby(await createRoom({ unit, name: save.name || 'Nurse', level: save.simLevel || 2.2 }), back); return null; } catch (e) { return { msg: roomError(e) }; }
+}
+
+// ─────────────────────── JOIN ───────────────────────
+/** The join screen: type a friend's shift code. `code` comes from an invite link. */
 export function coop(back: () => void, code = '') {
   go((root) => {
     setScene(null);
     const view = el(`
     <section class="screen coop-entry">
-      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Co-op shift</h2><span></span></header>
+      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Join a shift</h2><span></span></header>
       <div class="scroll coop-body" data-body><div class="coop-wait"><span class="spin"></span></div></div>
     </section>`);
     root.appendChild(view);
@@ -48,20 +70,14 @@ export function coop(back: () => void, code = '') {
       body.innerHTML = `
       <p class="sub-lead">Cover a unit together, like a real shift: more beds, surprises, and teammates to call when things go wrong. 👩‍⚕️👨‍⚕️</p>
       <div class="coop-card join">
-        <h3>🎟️ Join a friend</h3>
+        <h3>🎟️ Your friend's shift code</h3>
         <div class="code-row">
           <input class="code-in" data-code maxlength="8" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" value="${esc(code)}" aria-label="Shift code" />
           <button class="btn teal" data-a="join">Join</button>
         </div>
         <p class="coop-err" data-err hidden></p>
       </div>
-      <div class="coop-card host">
-        <h3>👑 Start a shift</h3>
-        <p class="hint">You're the charge nurse: pick the unit, then invite friends.</p>
-        <div class="coop-units">
-          ${DEPTS.map((d) => `<button class="coop-unit" data-a="create" data-id="${d.id}" style="--c:${d.color};--d:${d.dark}"><span>${d.emoji}</span><b>${esc(d.name)}</b></button>`).join('')}
-        </div>
-      </div>`;
+      <p class="hint">Want to run your own? Tap <b>Start Shift</b>, pick a unit, then <b>Invite nurses</b>.</p>`;
       const input = $<HTMLInputElement>(body, '[data-code]');
       input.addEventListener('input', () => { input.value = cleanCode(input.value); });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') $(body, '[data-a="join"]').click(); });
@@ -86,22 +102,9 @@ export function coop(back: () => void, code = '') {
         busy = true;
         try { lobby(await joinRoom(c, save.name || 'Nurse'), back); } catch (e) { fail(e); }
       },
-      create: async (t) => {
-        if (busy) return;
-        busy = true;
-        t.classList.add('busy');
-        try { lobby(await createRoom({ unit: t.dataset.id!, name: save.name || 'Nurse', level: save.simLevel || 2.2 }), back); } catch (e) { t.classList.remove('busy'); fail(e); }
-      },
     });
 
-    void (async () => {
-      const [c, st] = await Promise.all([config(), appStatus()]);
-      if (!c) return blocked('Co-op shifts need the MyCoolNurse server, and this copy of the app runs offline.');
-      if (!me()) return blocked('Sign in to play co-op shifts with friends. Your teammates see your first name only.', true);
-      if (st?.maintenance) return blocked('MyCoolNurse is under maintenance. Back soon!');
-      if (st && !st.coop) return blocked('Co-op shifts are switched off right now. Try again later.');
-      draw();
-    })();
+    void coopBlocker().then((b) => (b ? blocked(b.msg, b.signIn) : draw()));
   });
 }
 
@@ -168,10 +171,10 @@ function lobby(room: RoomView, back: () => void) {
       const m = link.member(e.from);
       if (e.type === 'join' && !replay && e.sub !== sub) { sfx.join(); buzz(15); line('✚', `${String(e.name)} joined the shift!`, String(e.color)); }
       if (e.type === 'leave' && !replay) line('👋', 'A nurse left the lobby.');
-      if (e.type === 'kick' && e.sub === sub) { link.close(); return void coop(back); }
+      if (e.type === 'kick' && e.sub === sub) { link.close(); return void back(); }
       if ((e.type === 'chat' || e.type === 'quick') && m) line(m.name, String(e.text || ''), m.color);
       if (e.type === 'start') { entered = true; link.close(); return void enter(link.room, sub, back); }
-      if (e.type === 'end') { link.close(); return void coop(back); }
+      if (e.type === 'end') { link.close(); return void back(); }
       draw();
     };
     link.onEvent(onEvent);
