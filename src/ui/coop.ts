@@ -77,7 +77,7 @@ export function coop(back: () => void, code = '') {
 
     actions(view, {
       back,
-      // Sign-in leaves the page: remember the invite so it opens again on the way back.
+      // Signing in reloads the page: remember the invite so it opens again afterwards.
       in: () => { if (code) sessionStorage.setItem('mcn.join', code); signIn(); },
       join: async () => {
         if (busy) return;

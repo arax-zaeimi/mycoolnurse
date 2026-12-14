@@ -1,5 +1,8 @@
-# Nurse accounts: Cognito with its hosted sign-in page (email + password, optional
-# Google). Playing never requires an account; signing in only saves progress.
+# Nurse accounts: Cognito, email + password. Playing never requires an account; signing in
+# only saves progress. The game signs in inside its own sheet (src/ui/signin.ts) straight
+# against Cognito's API; the hosted sign-in page stays set up as a fallback for older builds.
+# Codes (new account, forgotten password) come from Cognito's own sender: no email service to
+# run, but capped at 50 emails a day. Past that, switch to SES (email.tf).
 
 resource "aws_cognito_user_pool" "main" {
   name                     = var.name
@@ -9,11 +12,12 @@ resource "aws_cognito_user_pool" "main" {
   deletion_protection      = "ACTIVE"
 
   password_policy {
-    minimum_length                   = 10
-    require_lowercase                = true
+    # Kept simple for nurses on a phone keyboard; src/net/cognito.ts shows the same rule.
+    minimum_length                   = 8
+    require_lowercase                = false
     require_numbers                  = true
     require_symbols                  = false
-    require_uppercase                = true
+    require_uppercase                = false
     temporary_password_validity_days = 7
   }
 
@@ -26,6 +30,13 @@ resource "aws_cognito_user_pool" "main" {
 
   admin_create_user_config {
     allow_admin_create_user_only = false
+  }
+
+  # The code a new nurse, or one who forgot their password, gets by email.
+  verification_message_template {
+    default_email_option = "CONFIRM_WITH_CODE"
+    email_subject        = "Your MyCoolNurse code"
+    email_message        = "Your MyCoolNurse code is {####}. If you didn't ask for it, you can ignore this email."
   }
 }
 
@@ -58,7 +69,8 @@ resource "aws_cognito_identity_provider" "google" {
   }
 }
 
-# A public client (no secret): the browser signs in with the authorization code + PKCE flow.
+# A public client (no secret). The game sends the email and password to Cognito over HTTPS
+# (USER_PASSWORD_AUTH); the hosted page uses the authorization code + PKCE flow.
 resource "aws_cognito_user_pool_client" "app" {
   name                                 = "${var.name}-web"
   user_pool_id                         = aws_cognito_user_pool.main.id
@@ -67,7 +79,7 @@ resource "aws_cognito_user_pool_client" "app" {
   allowed_oauth_flows                  = ["code"]
   allowed_oauth_scopes                 = ["openid", "email", "profile"]
   supported_identity_providers         = concat(["COGNITO"], aws_cognito_identity_provider.google[*].provider_name)
-  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH"]
+  explicit_auth_flows                  = ["ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_PASSWORD_AUTH"]
   prevent_user_existence_errors        = "ENABLED"
   enable_token_revocation              = true
 

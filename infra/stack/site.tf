@@ -146,6 +146,8 @@ resource "aws_s3_object" "config" {
     auth = {
       domain   = "${aws_cognito_user_pool_domain.main.domain}.auth.${var.region}.amazoncognito.com"
       clientId = aws_cognito_user_pool_client.app.id
+      region   = var.region
+      inApp    = true
     }
   })
 }
