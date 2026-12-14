@@ -4,7 +4,8 @@
 // outputs, so one build works in every environment. Locally, VITE_API_URL points at the
 // development server (server/: npm start), which accepts a test sign-in instead of Cognito.
 
-export interface AppConfig { apiUrl: string; wsUrl?: string; auth?: { domain: string; clientId: string } | null; dev?: boolean }
+/** auth.inApp: sign in inside the app (email + password against Cognito's API). Off: Cognito's own sign-in page. */
+export interface AppConfig { apiUrl: string; wsUrl?: string; auth?: { domain: string; clientId: string; region?: string; inApp?: boolean } | null; dev?: boolean }
 
 let cfg: Promise<AppConfig | null> | null = null;
 export function config(): Promise<AppConfig | null> {
@@ -21,7 +22,8 @@ export function config(): Promise<AppConfig | null> {
   })());
 }
 
-// ── Sign-in: Cognito managed login with the authorization-code + PKCE flow ──
+// ── Sign-in: inside the app (auth.inApp), else Cognito's managed login
+//    with the authorization-code + PKCE flow ──
 interface Tokens { access: string; id: string; refresh?: string; exp: number }
 const TK = 'mycoolnurse.auth';
 const VK = 'mycoolnurse.pkce';
@@ -30,6 +32,13 @@ const b64url = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new 
 const readTokens = (): Tokens | null => { try { return JSON.parse(localStorage.getItem(TK) || 'null'); } catch { return null; } };
 const writeTokens = (t: Tokens | null) => { try { t ? localStorage.setItem(TK, JSON.stringify(t)) : localStorage.removeItem(TK); } catch { /* private mode */ } };
 const returnUrl = () => location.origin + location.pathname;
+
+const regionOf = (a: NonNullable<AppConfig['auth']>) => a.region || /\.auth\.([a-z0-9-]+)\.amazoncognito\.com$/.exec(a.domain)?.[1] || '';
+async function cognito(a: NonNullable<AppConfig['auth']>) {
+  const m = await import('./cognito');
+  m.useCognito(regionOf(a), a.clientId);
+  return m;
+}
 
 function claims(jwt: string): Record<string, unknown> {
   try { return JSON.parse(decodeURIComponent(escape(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch { return {}; }
@@ -53,6 +62,13 @@ export async function signIn() {
     if (name) { writeTokens({ access: 'Dev ' + name.trim(), id: '', exp: Date.now() + 7 * 864e5 }); location.reload(); }
     return;
   }
+  if (c.auth.inApp) {
+    const [{ signInSheet }] = await Promise.all([import('../ui/signin'), cognito(c.auth)]);
+    const t = await signInSheet();
+    // Start again signed in: progress sync, co-op and the menus all pick up the account.
+    if (t) { writeTokens(t); location.reload(); }
+    return;
+  }
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const state = b64url(crypto.getRandomValues(new Uint8Array(12)));
@@ -66,8 +82,10 @@ export async function signIn() {
 
 export async function signOut() {
   const c = await config();
+  const t = readTokens();
   writeTokens(null);
-  if (c?.auth && !c.dev) location.assign(`https://${c.auth.domain}/logout?${new URLSearchParams({ client_id: c.auth.clientId, logout_uri: returnUrl() })}`);
+  if (c?.auth?.inApp && !c.dev) { if (t?.refresh) await (await cognito(c.auth)).revoke(t.refresh); location.reload(); }
+  else if (c?.auth && !c.dev) location.assign(`https://${c.auth.domain}/logout?${new URLSearchParams({ client_id: c.auth.clientId, logout_uri: returnUrl() })}`);
   else location.reload();
 }
 
@@ -102,7 +120,12 @@ async function accessToken(): Promise<string | null> {
   if (!t) return null;
   if (t.access.startsWith('Dev ')) return t.access;
   if (Date.now() > t.exp) {
-    t = t.refresh ? await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh }) : null;
+    const c = await config();
+    try {
+      t = !t.refresh ? null
+        : c?.auth?.inApp ? await (await cognito(c.auth)).refresh(t.refresh)
+        : await tokenCall({ grant_type: 'refresh_token', refresh_token: t.refresh });
+    } catch { return null; } // offline: stay signed in and try again later
     writeTokens(t);
     if (!t) return null;
   }

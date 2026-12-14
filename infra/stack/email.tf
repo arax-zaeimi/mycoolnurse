@@ -3,8 +3,10 @@
 # Easy DKIM: three CNAME records at the DNS host (Cloudflare), listed by the `email_dns`
 # output. A DMARC record is listed too, so mail providers trust the codes.
 #
-# A new SES account starts in the "sandbox" (only verified recipients, 200 a day) until AWS
-# grants production access: see the README. Cognito switches to SES only after that.
+# Not used yet: sign-in emails come from Cognito's own sender (auth.tf), capped at 50 a day.
+# To lift that cap, request SES production access (a short form in the SES console; a new
+# account starts in the "sandbox": verified recipients only, 200 a day), then point the user
+# pool's email_configuration at this identity.
 
 variable "email_domain" {
   description = "Domain the sign-in emails come from. Empty = no SES set-up."

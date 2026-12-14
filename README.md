@@ -148,7 +148,7 @@ The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Ad
 ```
  phone / browser ──► CloudFront + S3          the game and admin.html (static files)
         │
-        ├──► Cognito                          sign-in page (email + password, optional Google)
+        ├──► Cognito                          accounts: email + password, signed in from the game's own sheet
         │
         └──► API Gateway ──► Lambda (server/) ──► DynamoDB   settings, progress, lessons, usage
                                      │
@@ -160,6 +160,7 @@ The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Ad
 ```
 
 - **Guests play without an account.** Progress stays on the phone. Signing in (Settings → Sign in) saves it to the server and across devices; the two copies merge, keeping the best of each.
+- **Sign-in never leaves the game.** A sheet asks for email and password, creates accounts (confirmed with a 6-digit emailed code) and resets forgotten passwords, all straight against Cognito's API (`src/net/cognito.ts`, `src/ui/signin.ts`). Passwords need 8 characters and a number. Cognito's hosted page stays set up as a fallback: `config.json` turns the sheet on with `auth.inApp`.
 - **Live cases** run on `POST /sim/start`, `/sim/next` and `/sim/answer`. A case in progress, with its answer keys, is kept in DynamoDB for six hours. Every AI call counts toward per-minute and per-day limits (guests and signed-in nurses separately).
   Writing a case, writing a step and grading a written answer can take longer than the HTTP API's 30-second limit on a large model, so that work runs in the background: the function invokes itself asynchronously (`lambda:InvokeFunction` on its own ARN; timeout 300 s; no automatic retries), the route answers `{ pending: true }`, and the app checks `POST /sim/poll` every 2 seconds. Each AI call in a job gets up to 4 minutes. If an AI call fails, the engine's error message is shown to the nurse in small print, so an admin can fix the engine settings. Messages about a rejected key are not shown.
 - **Ask Nova** sends the question and the lesson's official source links to the server. The server fetches only allowlisted official sites (`server/src/sources.ts`), asks the chosen AI to answer from that text, and checks every quote against it. Per-minute and per-day limits apply to guests and signed-in nurses separately.
@@ -224,7 +225,7 @@ aws cognito-idp admin-add-user-to-group --user-pool-id <user_pool_id output> --u
 Sign out and in again so the new admin rights reach your token. From then on every push to `main` builds, tests and deploys (`.github/workflows/deploy.yml`): the API to Lambda, the game to S3, then a CloudFront refresh. Keys can be changed any time with the same `put-parameter` command; the server picks them up within five minutes.
 
 Notes:
-- **Sign-up emails** go through Cognito's built-in sender, which allows only a small number of emails a day. Before inviting many nurses, set the pool up to send through Amazon SES.
+- **Sign-up emails** (account codes and password resets) go through Cognito's built-in sender: 50 a day, from `no-reply@verificationemail.com`. Signing in sends no email. Before inviting many nurses, move to Amazon SES: the domain identity is already set up in `infra/stack/email.tf`; request SES production access, then point the user pool's `email_configuration` at it.
 - **Custom domain** (the DNS host is outside AWS, so this takes two steps): first `terraform apply -var custom_domain=mycoolnurse.zaeimi.dev -target='aws_acm_certificate.site'` and add the CNAME from the `certificate_validation` output at the DNS host, set to DNS only. Then run a full `terraform apply` with the same `-var`, which waits for the certificate, and add a CNAME from the domain to the `distribution_id`'s CloudFront address (DNS only). The CloudFront address keeps working.
 - **Native apps** (Capacitor) load from their own origin. Add it with `-var 'extra_origins=["capacitor://localhost","https://localhost"]'` so the API and sign-in accept it.
 - **Costs**: with few players the AWS side stays within or near the free tiers (Lambda, API Gateway, DynamoDB on demand, CloudFront, Cognito Essentials); the budget email warns you if the account's monthly spend passes `budget_usd` (default 15 USD). The AI providers bill you separately for Nova; the dashboard's *Usage & cost* page estimates it.
@@ -246,13 +247,13 @@ src/                       the game (browser)
   game/                    smash.ts (Suffix Smash)
   library/                 Drug Library data: data.ts (load), search.ts, live.ts (official APIs),
                            interactions.ts (the checker)
-  net/                     the server: api.ts (config, sign-in, requests), sync.ts (progress),
+  net/                     the server: api.ts (config, sign-in, requests), cognito.ts (accounts), sync.ts (progress),
                            content.ts (admin-added lessons), tutor.ts (Nova), sim.ts (live cases),
                            room.ts (co-op: rooms and the live feed), status.ts (switches, crash and load reports)
   ui/                      screens: screens.ts (home, units, squad, settings), sim.ts (a live case in the ward),
                            library.ts, academy.ts, learn.ts (Standards, NCLEX), tutor.ts (Ask Nova),
                            ward.ts (the 3D unit, solo or co-op), coop.ts (co-op lobby), coopHud.ts (team strip,
-                           chat, voice, help calls), flag.ts (report a problem), invite.ts,
+                           chat, voice, help calls), flag.ts (report a problem), invite.ts, signin.ts (sign-in sheet),
                            and helpers: router.ts, dom.ts, html.ts (esc), quiz.ts, buddy.ts
   styles/                  game.css, learn.css, academy.css, sim.css, ward.css, coop.css
   admin/                   the admin dashboard (admin.html): main.ts (shell, engine, content, nurses),
