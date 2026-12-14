@@ -58,6 +58,9 @@ resource "aws_iam_role_policy" "deploy" {
       { Effect = "Allow", Action = ["s3:PutObject", "s3:DeleteObject"], Resource = "${aws_s3_bucket.site.arn}/*" },
       { Effect = "Allow", Action = "cloudfront:CreateInvalidation", Resource = aws_cloudfront_distribution.site.arn },
       { Effect = "Allow", Action = ["lambda:UpdateFunctionCode", "lambda:GetFunction", "lambda:GetFunctionConfiguration"], Resource = aws_lambda_function.api.arn },
+      # Writes the AI keys from GitHub secrets. Write only: the workflow can't read them back.
+      # SecureStrings use the AWS-managed aws/ssm key, whose key policy already allows this.
+      { Effect = "Allow", Action = "ssm:PutParameter", Resource = local.key_arns },
     ]
   })
 }
@@ -69,6 +72,7 @@ resource "github_actions_variable" "deploy" {
     SITE_BUCKET     = aws_s3_bucket.site.bucket
     DISTRIBUTION_ID = aws_cloudfront_distribution.site.id
     API_FUNCTION    = aws_lambda_function.api.function_name
+    KEY_PREFIX      = "/${var.name}"
   } : {}
   repository    = var.github_repo
   variable_name = each.key
