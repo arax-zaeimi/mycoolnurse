@@ -364,6 +364,14 @@ export const act: Handler = async (req, caller, deps) => {
       return say({ type: 'help', kind, bed: Math.max(0, Math.min(7, Number(b.bed) || 0)) });
     }
     case 'respond': return say({ type: 'respond', ref: Number(b.ref) || 0, bed: Math.max(0, Math.min(7, Number(b.bed) || 0)) });
+    case 'bed': {
+      // What any nurse may do at a bed: go in after report, take the patient on, discharge.
+      const op = str(b.op, 12);
+      if (!['assess', 'take', 'discharge'].includes(op)) return err(400, 'invalid');
+      const busy = await limit(deps, caller!, 'bed', 60);
+      if (busy) return busy;
+      return say({ type: 'bed', op, bed: Math.max(0, Math.min(7, Number(b.bed) || 0)), n: Number(b.n) || 0 });
+    }
     case 'resolve': return say({ type: 'resolve', ref: Number(b.ref) || 0 });
     case 'move': {
       const spot = str(b.spot, 12);

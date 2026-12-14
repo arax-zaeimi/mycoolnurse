@@ -7,10 +7,14 @@ import './styles/learn.css';
 import './styles/academy.css';
 import './styles/sim.css';
 import './styles/ward.css';
+import './styles/coop.css';
 import { sfx } from './core/fx';
 import { home } from './ui/screens';
 import { completeSignIn } from './net/api';
 import { startSync } from './net/sync';
+import { watchErrors, reportLoad } from './net/status';
+
+watchErrors();
 
 // Unlock WebAudio on the first touch (mobile browsers require a gesture).
 window.addEventListener('pointerdown', () => sfx.unlock(), { once: true });
@@ -27,4 +31,14 @@ const signedIn = completeSignIn().catch(() => false).then(() => startSync()).cat
 Promise.all([
   Promise.race([Promise.all(fontLoads), new Promise((r) => setTimeout(r, 1500))]),
   Promise.race([signedIn, new Promise((r) => setTimeout(r, 2500))]),
-]).finally(() => home());
+]).finally(() => {
+  // An invite link (#join=CODE) opens the co-op screen with the code filled in.
+  // An invite opened before signing in comes back from sessionStorage.
+  const code = /^#join=([A-Za-z0-9]{4,8})$/.exec(location.hash)?.[1] || sessionStorage.getItem('mcn.join');
+  sessionStorage.removeItem('mcn.join');
+  if (code) {
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    void import('./ui/coop').then((m) => m.coop(home, code.toUpperCase()));
+  } else home();
+  requestAnimationFrame(() => reportLoad());
+});

@@ -4,6 +4,7 @@ import { el, $ } from './dom';
 import { sfx, buzz } from '../core/fx';
 import { esc } from './html';
 import { askTutor, tutorOn, TutorError, type TutorAnswer } from '../net/tutor';
+import { openFlag, flagButtonHTML } from './flag';
 
 export interface NovaContext { title: string; urls?: string[]; drug?: string; suggestions?: string[] }
 
@@ -67,7 +68,11 @@ export async function askNova(ctx: NovaContext) {
     $(sheet, '.nova-sugs').hidden = true;
     try {
       const a = await askTutor({ q, urls: ctx.urls, drug: ctx.drug });
-      out.innerHTML = `<div class="nova-q">${esc(q)}</div>${answerHTML(a)}`;
+      out.innerHTML = `<div class="nova-q">${esc(q)}</div>${answerHTML(a)}${flagButtonHTML('Report this answer')}`;
+      $(out, '[data-a="flag"]').addEventListener('click', () => openFlag(sheet, {
+        kind: 'tutor', ref: ctx.drug || ctx.title, title: `Nova on ${ctx.title}: ${q.slice(0, 140)}`,
+        snapshot: { q, answer: a.parts.map((p) => p.text).join(''), sources: a.sources.map((s) => s.url) },
+      }));
       sfx.star(); buzz(10);
     } catch (e) {
       const code = e instanceof TutorError ? e.code : 'network';

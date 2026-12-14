@@ -53,6 +53,27 @@ The shift, the NCLEX case studies and the standards cases all run on one engine 
 
 Nurses pick a starting point the first time (student to expert); Settings → *Case level* changes it.
 
+## Co-op shifts
+
+Up to six nurses cover one unit together (Home → *Co-op shift with friends*; sign-in required). One starts a shift, picks the unit and shares the code or the invite link (`…/#join=CODE`); friends join, pick a scrub colour, and the charge nurse starts the shift.
+
+- **The unit grows with the team**: two beds per nurse, up to eight. Each nurse is drawn in their own scrub colour with an initials badge, and walks where they go.
+- **The charge nurse's app runs the unit**: pace, admissions and surprises (the AI shift director), relayed to everyone. If the charge nurse leaves or goes quiet for 45 s, the server hands the role to a teammate.
+- **Any nurse can take a patient.** Assessing a bed makes it theirs; everyone sees who answered what. Teammates looking at the same question see each other's picks.
+- **Talk**: typed chat, one-tap phrases ("On my way", "Cover me?") and walkie-talkie voice clips (hold the 🎙️, up to 15 s). Messages pop up as speech bubbles over the nurse who said them.
+- **Help**: *Need a hand* and *Code blue* call the team to a bed (code blue flashes every screen); *Cover me* asks someone to take your patients. Answering runs your nurse there.
+- **End of shift**: a team report with awards (MVP, Sharpshooter, Code hero, Best backup, Quickest responder).
+
+Events go out over an API Gateway **WebSocket** (`wss://…/live`). If it can't connect, the app polls instead, and every event carries a sequence number, so a dropped message, a reconnect or a phone that slept fills its gap from the server's log. Joining late replays the whole log.
+
+### Community rules
+
+Every chat message and display name is checked before anyone sees it ([server/src/moderation.ts](server/src/moderation.ts)): a built-in word list (catches spacing, l33t and repeated letters; clinical words are left alone) plus the admin's own words, then a small, cheap AI model for slurs, hate, threats, harassment, sexual content, real patient details and dangerous advice. A refused message is never sent and counts as a strike: *warning*, then a *final warning* with chat paused, then a *ban* from chat and co-op (optionally the whole account). Strikes expire after 30 days. Voice clips are not AI-checked; teammates can report any message or clip to the admin's queue.
+
+### Reporting a problem
+
+A ⚑ button on case questions, explanations and debriefs, Nova's answers and drug pages sends a report to the admin's review queue, with a copy of what the nurse saw (for live cases, the stage with its answer key). A clinician checks it against the source and sets the outcome; the nurse sees it in Settings → *My reports*.
+
 ## The learning method (instead of flashcards)
 
 Each medication is a **character** whose personality *is* its mechanism, so the facts hang on a story:
@@ -134,18 +155,30 @@ The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Ad
                                      ├──► SSM Parameter Store  the AI keys (encrypted)
                                      ├──► Claude or OpenAI      only from here: keys never reach the app
                                      └──► official sites        pages and FDA labels for Nova's answers
+        │
+        └──► API Gateway WebSocket ──► the same Lambda          co-op shifts' live feed
 ```
 
 - **Guests play without an account.** Progress stays on the phone. Signing in (Settings → Sign in) saves it to the server and across devices; the two copies merge, keeping the best of each.
 - **Live cases** run on `POST /sim/start`, `/sim/next` and `/sim/answer`. A case in progress, with its answer keys, is kept in DynamoDB for six hours. Every AI call counts toward per-minute and per-day limits (guests and signed-in nurses separately).
   Writing a case, writing a step and grading a written answer can take longer than the HTTP API's 30-second limit on a large model, so that work runs in the background: the function invokes itself asynchronously (`lambda:InvokeFunction` on its own ARN; timeout 300 s; no automatic retries), the route answers `{ pending: true }`, and the app checks `POST /sim/poll` every 2 seconds. Each AI call in a job gets up to 4 minutes. If an AI call fails, the engine's error message is shown to the nurse in small print, so an admin can fix the engine settings. Messages about a rejected key are not shown.
 - **Ask Nova** sends the question and the lesson's official source links to the server. The server fetches only allowlisted official sites (`server/src/sources.ts`), asks the chosen AI to answer from that text, and checks every quote against it. Per-minute and per-day limits apply to guests and signed-in nurses separately.
-- **Admin dashboard** (`/admin.html`, admins only):
-  - *AI engine*: Claude or OpenAI, the model (listed live from the provider), effort, answer length, limits, and the prices used for cost estimates. Nova can be switched off. Live cases can use their own model (a larger model writes harder, more realistic expert cases), effort, length and daily limits, and can be switched off too.
+- **AI budget.** Every AI call is checked against the caps *before* it runs ([server/src/budget.ts](server/src/budget.ts)): a daily and a monthly cap for all AI, a daily cap per feature (Nova, cases, shift director, moderation, admin tests), and a daily cap per signed-in nurse and per guest device. Past the warning line (default 80%) a cheaper *saver model* can take over; at a cap that feature pauses until the day (UTC) or month resets, and the app says so. Spend is counted from token usage and the model prices on the AI engine page, so a model with no price counts as $0: the dashboard warns about those.
+- **Logs and metrics.** Errors, slow requests (over 3 s), every AI call (model, tokens, cost, time), moderation, admin actions (with what changed) and the app's own crash reports and load times go to a log in DynamoDB, kept for 30 days (adjustable). Requests are counted per route and hour. Every log line is also printed as JSON to CloudWatch.
+- **Admin dashboard** (`/admin.html`, admins only; works on a phone too):
+  - *Overview*: alerts (budget, maintenance, unpriced models, missing keys, error spikes), requests, errors, response time and app load time over 24 hours, AI spend against the caps, open co-op shifts and reports, and switches for every feature. Refreshes itself.
+  - *Live shifts*: co-op shifts open now; read one's log (chat included), message everyone in it, or close it.
+  - *Log*: filter by day, level, kind, text or person; live tail; export. *Audit trail*: who changed what.
+  - *Performance*: response time, slow requests and errors per route over 1, 7 or 14 days; app load times from nurses' browsers.
+  - *Budget & spend*: spend today and this month against the caps, a 30-day projection, spend per feature and day, top spenders, every cap and the saver model, export to CSV, and one button to stop all AI.
+  - *Usage by model*: questions, tokens and estimated cost by model and day.
+  - *AI engine*: Claude or OpenAI, the model (listed live from the provider), effort, answer length, limits, and the prices used for cost estimates. Live cases, the shift director and chat moderation can each use their own model.
   - *Compare models*: one question to up to four engines side by side, with time, tokens and estimated cost.
+  - *Moderation*: reports from nurses (voice clips play in the page), nurses with strikes, mutes and bans (clear, unmute, ban, unban), the policy (word list only or with AI, strikes to ban, expiry, mute length, extra words) and a box to test a message.
+  - *Content reports*: the review queue for ⚑ reports, by status, with what the nurse saw and a note back to them.
+  - *Nurses*: accounts with their progress; details (30-day AI spend, strikes, today's log); disable, make admin, reset progress, delete.
   - *Content*: add or edit Academy lessons and units. Every step must cite an https page on an official site; drafts stay hidden until published.
-  - *Nurses*: accounts with their progress; disable, make admin, reset progress, delete.
-  - *Usage & cost*: questions, tokens and estimated cost by model and day.
+  - *App & features*: maintenance mode, the home-screen announcement, co-op size and how many shifts may run at once, log retention and detail.
 
 ### Running it locally
 
@@ -156,7 +189,7 @@ ANTHROPIC_API_KEY=sk-ant-... OPENAI_API_KEY=sk-... npm start   # http://localhos
 cd .. && VITE_API_URL=http://localhost:8787 npm run dev
 ```
 
-Locally, "Sign in" asks for a test name instead of opening Cognito (`nurse`, or `boss:admin` for an admin). `cd server && npm test` runs the API tests.
+Locally, "Sign in" asks for a test name instead of opening Cognito (`nurse`, or `boss:admin` for an admin). The co-op live feed is a WebSocket on the same port (`ws://localhost:8787/ws`); try co-op with two browser profiles signed in under different names. `cd server && npm test` runs the API tests.
 
 ### Deploying to AWS
 
@@ -214,19 +247,27 @@ src/                       the game (browser)
   library/                 Drug Library data: data.ts (load), search.ts, live.ts (official APIs),
                            interactions.ts (the checker)
   net/                     the server: api.ts (config, sign-in, requests), sync.ts (progress),
-                           content.ts (admin-added lessons), tutor.ts (Nova), sim.ts (live cases)
+                           content.ts (admin-added lessons), tutor.ts (Nova), sim.ts (live cases),
+                           room.ts (co-op: rooms and the live feed), status.ts (switches, crash and load reports)
   ui/                      screens: screens.ts (home, units, squad, settings), sim.ts (a live case in the ward),
                            library.ts, academy.ts, learn.ts (Standards, NCLEX), tutor.ts (Ask Nova),
+                           ward.ts (the 3D unit, solo or co-op), coop.ts (co-op lobby), coopHud.ts (team strip,
+                           chat, voice, help calls), flag.ts (report a problem), invite.ts,
                            and helpers: router.ts, dom.ts, html.ts (esc), quiz.ts, buddy.ts
-  styles/                  game.css, learn.css, academy.css
-  admin/                   the admin dashboard (admin.html)
+  styles/                  game.css, learn.css, academy.css, sim.css, ward.css, coop.css
+  admin/                   the admin dashboard (admin.html): main.ts (shell, engine, content, nurses),
+                           ops.ts (overview, budget, rooms, moderation, reports, log, performance), kit.ts (charts)
 test/                      tests for the game's logic (npm test)
 scripts/                   build-library.mjs, build-catalog.mjs, formulary.mjs
 public/library/            generated drug data
 
 server/                    the API (TypeScript; AWS Lambda, or locally)
   src/app.ts               the route table: path, who may call it, handler
-  src/routes/              tutor.ts (POST /ask), sim.ts (live cases), progress.ts, content.ts, admin.ts
+  src/routes/              tutor.ts (POST /ask), sim.ts (live cases), progress.ts, content.ts, admin.ts,
+                           rooms.ts (co-op shifts), flags.ts (content reports), ops.ts (health, logs, spend, moderation)
+  src/budget.ts            AI spend: caps checked before each call, the saver model, spend counters
+  src/moderation.ts        the word list, the AI check, strikes, mutes and bans
+  src/obs.ts               the log and per-route metrics
   src/sim/                 levels.ts (tiers and the adaptive rule), schema.ts (case shapes, grading,
                            quote checks), prompt.ts (the case engine's instructions), catalog.ts (units,
                            focuses, open-textbook pages)

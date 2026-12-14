@@ -1,4 +1,5 @@
 import { go } from './router';
+import { openFlag, flagButtonHTML } from './flag';
 import { el, $, actions } from './dom';
 import { esc } from './html';
 import { UNIT_LABEL } from '../data/departments';
@@ -235,7 +236,8 @@ function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
       <div class="pane" data-p="ca">${canadaPane(d)}</div>
       <div class="pane" data-p="ix">${ixPane(d)}</div>
       <div class="pane" data-p="src">${sourcesPane(d)}</div>
-    </div>`;
+    </div>
+    <div class="dp-flag">${flagButtonHTML('Something wrong on this page?')}</div>`;
 
   // Tab ink that slides under the active tab.
   const ink = $(view, '.seg-ink');
@@ -270,6 +272,7 @@ function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
   }
 
   actions(view, {
+    flag: () => openFlag(view, { kind: 'drug', ref: d.id, title: `Drug page: ${d.name} (${view.querySelector<HTMLElement>('.seg-b.on')?.textContent?.trim() || 'Overview'} tab)` }),
     nova: () => askNova({ title: d.name, drug: d.us?.generic || d.name, suggestions: ['What is it used for?', 'What should I monitor?', 'What are the boxed warnings?'] }),
     back,
     tab: (b) => {

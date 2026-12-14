@@ -15,6 +15,7 @@ import {
   type Focus, type SimCase, type SimNext, type SimAnswer, type SimStage, type AnswerIn, type SimRow,
 } from '../net/sim';
 import { QuestionCard, feedbackHTML, quotesHTML, KIND_ICON } from './caseQuestion';
+import { openFlag, flagButtonHTML } from './flag';
 import { guardExit } from './exitGuard';
 
 export interface SimOpts {
@@ -163,6 +164,7 @@ export function runSim(root: HTMLElement, o: SimOpts) {
     card?.stop();
     card = new QuestionCard(s.question!, submit);
     body.appendChild(card.el);
+    body.insertAdjacentHTML('beforeend', flagButtonHTML('Something wrong with this question?'));
     top();
   }
 
@@ -191,6 +193,8 @@ export function runSim(root: HTMLElement, o: SimOpts) {
     persist();
     if (r.score >= 0.99) { sfx.correct(); buzz(25); scene.nurse.setMood('cheer', 1.4); } else if (r.score >= 0.5) sfx.star(); else { sfx.wrong(); buzz([40, 60, 40]); scene.nurse.setMood('oops', 1.4); }
     $(view, '[data-q]').outerHTML = feedbackHTML(q, a, r);
+    body.querySelector('.flag-btn')?.remove();
+    body.insertAdjacentHTML('beforeend', flagButtonHTML('Something wrong in this explanation?'));
     setTimeout(() => $(view, '.fbox')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }
 
@@ -232,6 +236,7 @@ export function runSim(root: HTMLElement, o: SimOpts) {
         ${d.pearls.length ? `<div class="dsec pearl"><small>💎 Clinical pearls</small><ul>${li(d.pearls)}</ul></div>` : ''}
         ${r.evidence?.length ? quotesHTML(r.evidence) : ''}
         ${sum.sources.length ? `<div class="srcs list"><small>Official sources used in this case</small>${sum.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener"><span>${esc(s.title)} ↗</span></a>`).join('')}</div>` : ''}
+        ${flagButtonHTML('Something wrong in this debrief?')}
         <p class="disclaimer">AI-written case for learning. Real patients: follow your orders, the product monograph, your regulator's standards and your hospital's policies.</p>
         <button class="btn big teal wide" data-a="again">Next patient ›</button>
         <button class="btn violet wide" data-a="exit">End shift (${cases} ${cases === 1 ? 'patient' : 'patients'}, ${shiftPoints.toLocaleString()} pts)</button>
@@ -253,6 +258,11 @@ export function runSim(root: HTMLElement, o: SimOpts) {
     take: () => showNext(),
     continue: () => showNext(),
     again: () => newCase(),
+    flag: () => {
+      if (!c || !stage) return;
+      const q = stage.question;
+      openFlag(view, { kind: stage.debrief ? 'debrief' : 'question', ref: c.id, title: `${o.dept.name}: ${c.title}${q ? ` · ${q.prompt.slice(0, 120)}` : ''}`, simId: c.id, turn: Math.max(0, n - 1), snapshot: { stage } });
+    },
   });
 
   if (!save.simLevel) chooseStart(view, (lv) => { level = lv; save.simLevel = lv; persist(); hud(); newCase(); }, o.onExit);
