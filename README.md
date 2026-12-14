@@ -192,6 +192,7 @@ Sign out and in again so the new admin rights reach your token. From then on eve
 
 Notes:
 - **Sign-up emails** go through Cognito's built-in sender, which allows only a small number of emails a day. Before inviting many nurses, set the pool up to send through Amazon SES.
+- **Custom domain** (the DNS host is outside AWS, so this takes two steps): first `terraform apply -var custom_domain=mycoolnurse.zaeimi.dev -target='aws_acm_certificate.site'` and add the CNAME from the `certificate_validation` output at the DNS host, set to DNS only. Then run a full `terraform apply` with the same `-var`, which waits for the certificate, and add a CNAME from the domain to the `distribution_id`'s CloudFront address (DNS only). The CloudFront address keeps working.
 - **Native apps** (Capacitor) load from their own origin. Add it with `-var 'extra_origins=["capacitor://localhost","https://localhost"]'` so the API and sign-in accept it.
 - **Costs**: with few players the AWS side stays within or near the free tiers (Lambda, API Gateway, DynamoDB on demand, CloudFront, Cognito Essentials); the budget email warns you if the account's monthly spend passes `budget_usd` (default 15 USD). The AI providers bill you separately for Nova; the dashboard's *Usage & cost* page estimates it.
 

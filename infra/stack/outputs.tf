@@ -11,3 +11,12 @@ output "distribution_id" { value = aws_cloudfront_distribution.site.id }
 output "api_function" { value = aws_lambda_function.api.function_name }
 output "deploy_role_arn" { value = aws_iam_role.deploy.arn }
 output "key_parameters" { value = [for p in aws_ssm_parameter.key : p.name] }
+
+output "certificate_validation" {
+  description = "Add this CNAME at the DNS host (DNS only, not proxied) so the certificate can be issued."
+  value = var.custom_domain == "" ? null : [for o in aws_acm_certificate.site[0].domain_validation_options : {
+    type  = o.resource_record_type
+    name  = o.resource_record_name
+    value = o.resource_record_value
+  }]
+}
