@@ -214,15 +214,16 @@ terraform apply -var budget_email=you@example.com    # add -var create_oidc_prov
 Then, once:
 
 ```bash
-# The AI keys go straight into encrypted SSM parameters: never into Terraform, GitHub or the app.
-aws ssm put-parameter --overwrite --type SecureString --name /mycoolnurse/anthropic_api_key --value 'sk-ant-...'
-aws ssm put-parameter --overwrite --type SecureString --name /mycoolnurse/openai_api_key   --value 'sk-...'
+# The AI keys are GitHub secrets (each command asks for the value; it never shows).
+# Every deploy copies them into encrypted SSM parameters, where the API reads them.
+gh secret set ANTHROPIC_API_KEY
+gh secret set OPENAI_API_KEY
 
 # Make yourself admin: sign up in the game first (Settings → Sign in), then
 aws cognito-idp admin-add-user-to-group --user-pool-id <user_pool_id output> --username you@example.com --group-name admin
 ```
 
-Sign out and in again so the new admin rights reach your token. From then on every push to `main` builds, tests and deploys (`.github/workflows/deploy.yml`): the API to Lambda, the game to S3, then a CloudFront refresh. Keys can be changed any time with the same `put-parameter` command; the server picks them up within five minutes.
+Sign out and in again so the new admin rights reach your token. From then on every push to `main` builds, tests and deploys (`.github/workflows/deploy.yml`): the API to Lambda, the game to S3, then a CloudFront refresh. To change a key, update its GitHub secret, then run the deploy (Actions → *Build and deploy* → *Run workflow*, or `gh workflow run deploy.yml --ref main`); the server picks it up within five minutes. Terraform never holds the keys: a resource it manages would copy their values into its state and plan files.
 
 Notes:
 - **Sign-up emails** (account codes and password resets) go through Cognito's built-in sender: 50 a day, from `no-reply@verificationemail.com`. Signing in sends no email. Before inviting many nurses, move to Amazon SES: the domain identity is already set up in `infra/stack/email.tf`; request SES production access, then point the user pool's `email_configuration` at it.

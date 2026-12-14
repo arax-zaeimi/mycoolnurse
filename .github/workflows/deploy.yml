@@ -49,6 +49,24 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
           aws-region: ${{ vars.AWS_REGION }}
 
+      # The AI keys live only in this repo's GitHub secrets. Each deploy copies them into
+      # encrypted SSM parameters, where the API reads them (within five minutes). A missing
+      # secret leaves that key as it is. GitHub hides secret values in the log.
+      - name: Update the AI keys
+        if: env.DEPLOY == 'true' && vars.KEY_PREFIX != ''
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          KEY_PREFIX: ${{ vars.KEY_PREFIX }}
+        run: |
+          put() {
+            if [ -z "$2" ]; then echo "$1: no GitHub secret, left as it is"; return; fi
+            aws ssm put-parameter --overwrite --type SecureString --name "$KEY_PREFIX/$1" --value "$2" --output text --query Version > /dev/null
+            echo "$1: updated"
+          }
+          put anthropic_api_key "$ANTHROPIC_API_KEY"
+          put openai_api_key "$OPENAI_API_KEY"
+
       - name: Deploy the API
         if: env.DEPLOY == 'true'
         run: |

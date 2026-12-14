@@ -25,13 +25,19 @@ resource "aws_dynamodb_table" "main" {
   server_side_encryption { enabled = true }
 }
 
-# The AI keys. Terraform creates them with the value "unset" and never reads or
-# changes them again: you put the real keys in with the AWS CLI (README), so they
-# never pass through Terraform state, GitHub or the app.
-resource "aws_ssm_parameter" "key" {
-  for_each = toset(["anthropic_api_key", "openai_api_key"])
-  name     = "/${var.name}/${each.key}"
-  type     = "SecureString"
-  value    = "unset"
-  lifecycle { ignore_changes = [value] }
+# The AI keys: encrypted SSM parameters (SecureString), written by the deploy workflow
+# from the repo's GitHub secrets ANTHROPIC_API_KEY and OPENAI_API_KEY. Terraform only
+# names them for the IAM policies and never manages them: a managed parameter's value
+# would be read into Terraform state and plan files.
+locals {
+  key_names = ["anthropic_api_key", "openai_api_key"]
+  key_arns  = [for k in local.key_names : "arn:aws:ssm:${var.region}:${data.aws_caller_identity.me.account_id}:parameter/${var.name}/${k}"]
+}
+
+data "aws_caller_identity" "me" {}
+
+# Stops tracking the parameters Terraform used to create, without deleting them.
+removed {
+  from = aws_ssm_parameter.key
+  lifecycle { destroy = false }
 }
