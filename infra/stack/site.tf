@@ -79,13 +79,35 @@ resource "aws_cloudfront_distribution" "site" {
     response_headers_policy_id = aws_cloudfront_response_headers_policy.site.id
   }
 
+  aliases = var.custom_domain != "" ? [var.custom_domain] : []
+
   restrictions {
     geo_restriction { restriction_type = "none" }
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = var.custom_domain == ""
+    acm_certificate_arn            = var.custom_domain != "" ? aws_acm_certificate_validation.site[0].certificate_arn : null
+    ssl_support_method             = var.custom_domain != "" ? "sni-only" : null
+    minimum_protocol_version       = var.custom_domain != "" ? "TLSv1.2_2021" : "TLSv1"
   }
+}
+
+# Certificate for the custom domain. CloudFront only takes certificates from us-east-1.
+# The DNS is not in AWS: after the certificate is made, add the record from the
+# certificate_validation output at the DNS host; the validation then finishes on its own.
+resource "aws_acm_certificate" "site" {
+  count             = var.custom_domain != "" ? 1 : 0
+  provider          = aws.global
+  domain_name       = var.custom_domain
+  validation_method = "DNS"
+  lifecycle { create_before_destroy = true }
+}
+
+resource "aws_acm_certificate_validation" "site" {
+  count           = var.custom_domain != "" ? 1 : 0
+  provider        = aws.global
+  certificate_arn = aws_acm_certificate.site[0].arn
 }
 
 resource "aws_s3_bucket_policy" "site" {
@@ -104,8 +126,10 @@ resource "aws_s3_bucket_policy" "site" {
 }
 
 locals {
-  site_url    = "https://${aws_cloudfront_distribution.site.domain_name}"
-  origins     = concat([local.site_url], var.extra_origins)
+  cloudfront_url = "https://${aws_cloudfront_distribution.site.domain_name}"
+  site_url       = var.custom_domain != "" ? "https://${var.custom_domain}" : local.cloudfront_url
+  # The CloudFront address keeps working, so it stays allowed next to the custom domain.
+  origins     = distinct(concat([local.site_url, local.cloudfront_url], var.extra_origins))
   dev_origins = ["http://localhost:5173", "http://localhost:4173"]
 }
 
