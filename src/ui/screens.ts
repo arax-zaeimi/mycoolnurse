@@ -10,7 +10,6 @@ import { DEPTS, DEPT, UNIT_LABEL } from '../data/departments';
 import { save, persist, resetSave, levelInfo, isMet } from '../core/store';
 import { sfx, buzz } from '../core/fx';
 import { runSim, chooseStart } from './sim';
-import { runWard } from './ward';
 import type { Focus } from '../net/sim';
 import { runSmash } from '../game/smash';
 import { library, drug } from './library';
@@ -18,6 +17,9 @@ import { standards, nclex } from './learn';
 import { academy } from './academy';
 import { config, me, signIn, signOut } from '../net/api';
 import { syncState, onSync } from '../net/sync';
+import { appStatus } from '../net/status';
+import { myFlagsHTML } from './flag';
+import { api } from '../net/api';
 
 let homeScene: HomeScene | null = null;
 const hs = () => (homeScene ??= new HomeScene());
@@ -73,7 +75,9 @@ export function home() {
         <i>›</i>
       </button>
       <div class="home-actions">
+        <div class="banner" data-banner hidden></div>
         <button class="btn big" data-a="shift"><span class="play">▶</span> Start Shift</button>
+        <button class="btn coop-btn" data-a="coop">👥 Co-op shift with friends</button>
         <div class="row">
           <button class="btn violet" data-a="squad">💊 Med Squad <span class="count-pill">${metCount}/${MEDS.length}</span></button>
           <button class="btn sun" data-a="smash">⚡ Suffix Smash</button>
@@ -108,6 +112,8 @@ export function home() {
 
     actions(view, {
       shift: () => depts(),
+      // The co-op lobby and the 3D unit load on first use, keeping the first screen fast.
+      coop: () => void import('./coop').then((m) => m.coop(home)),
       squad: () => squad(),
       smash: () => smash(),
       settings: () => settings(view),
@@ -119,6 +125,16 @@ export function home() {
     });
 
     if (!save.name) onboarding(view);
+    // The admin's announcement or maintenance notice.
+    void appStatus().then((st) => {
+      const b = view.querySelector<HTMLElement>('[data-banner]');
+      if (!b || !st) return;
+      const msg = st.maintenance ? '🛠️ MyCoolNurse is under maintenance: live cases are paused for a little while.' : st.announcement;
+      if (!msg) return;
+      b.textContent = msg;
+      b.classList.toggle('warn', st.maintenance);
+      b.hidden = false;
+    });
     return () => { scene.onNurseTap = undefined; scene.frameTo(null); clearTimeout(sayTimer); };
   });
 }
@@ -180,7 +196,9 @@ export function depts(focus: Focus = 'clinical') {
 export function shift(deptId: string, focus: Focus = 'clinical') {
   // Clinical shifts play in the realistic 3D unit; `?ward=classic` keeps the one-patient view.
   const classic = focus !== 'clinical' || new URLSearchParams(location.search).get('ward') === 'classic';
-  go((root) => (classic ? runSim : runWard)(root, { dept: DEPT[deptId], focus, onExit: () => home() }));
+  const o = { dept: DEPT[deptId], focus, onExit: () => home() };
+  if (classic) go((root) => runSim(root, o));
+  else void import('./ward').then((m) => go((root) => m.runWard(root, o)));
 }
 
 // ─────────────────────── SMASH ───────────────────────
@@ -306,6 +324,7 @@ function settings(host: HTMLElement) {
       </div>
       <div class="lv-set"><span>🩺 Case level<b>${save.simLevel ? `${save.simLevel.toFixed(1)} · ${tierOf(save.simLevel)}` : 'not set yet'}</b></span><button class="btn small" data-a="lv">Change</button></div>
       <div class="acct" data-acct hidden></div>
+      <div data-mine></div>
       <button class="btn coral small" data-a="reset">Reset progress</button>
       <p class="disclaimer">MyCoolNurse is a learning game, not a clinical reference. Always follow your orders, drug references and facility protocols.</p>
       <button class="btn teal wide" data-a="close">Done</button>
@@ -325,6 +344,20 @@ function settings(host: HTMLElement) {
   };
   let stopWatching = () => {};
   config().then((c) => { if (c) { acct.hidden = false; drawAcct(); stopWatching = onSync(drawAcct); } });
+  // A signed-in nurse's reports and their standing in chat (strikes count down after 30 days).
+  if (me()) {
+    void Promise.all([
+      myFlagsHTML(),
+      api<{ strikes: number; limit: number; banned: boolean; mutedUntil: string | null }>('/me/standing').catch(() => null),
+    ]).then(([flags, st]) => {
+      const box = ov.querySelector<HTMLElement>('[data-mine]');
+      if (!box) return;
+      const standing = !st ? '' : st.banned
+        ? '<p class="standing bad">⛔ Your account is banned from chat and co-op shifts.</p>'
+        : st.strikes ? `<p class="standing warn">⚠️ Community warnings: <b>${st.strikes} of ${st.limit}</b>. Reaching ${st.limit} means a ban.${st.mutedUntil ? ` Chat paused until ${new Date(st.mutedUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.` : ''}</p>` : '';
+      box.innerHTML = standing + flags;
+    });
+  }
   const close = () => {
     stopWatching();
     save.name = input.value.trim().slice(0, 16) || save.name || 'Nova';

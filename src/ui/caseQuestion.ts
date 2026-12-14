@@ -18,13 +18,15 @@ export class QuestionCard {
   private shownAt = performance.now();
   private clock: number;
 
-  constructor(private q: Q, private onSubmit: (a: AnswerIn) => void) {
+  /** `onPick`: told what the nurse has picked so far (co-op shifts show it to teammates as a suggestion). */
+  constructor(private q: Q, private onSubmit: (a: AnswerIn) => void, private onPick?: (picked: number[]) => void) {
     this.order = q.options.map((_, i) => i);
     this.el = el(`
       <div class="qbox" data-q>
         <div class="qtag"><span>${esc(q.ncjmm)}</span><em data-clock>0 s</em></div>
         <p class="qp">${esc(q.prompt)}</p>
         <small class="qtype">${TYPE_LABEL[q.type]}</small>
+        <div class="qmarks" data-marks hidden></div>
         <div class="qin">${this.inputHTML()}</div>
         <button class="btn sun wide" data-a="submit" disabled>Submit</button>
       </div>`);
@@ -77,6 +79,22 @@ export class QuestionCard {
       if (q.type === 'multi') x.querySelector('span')!.textContent = on ? '☑' : '☐';
     });
     this.canSubmit();
+    this.onPick?.([...this.picked]);
+  }
+
+  /** Teammates' picks, shown as their initials on the options (co-op). */
+  setMarks(marks: { initials: string; color: string; picked: number[] }[]) {
+    this.el.querySelectorAll('.sopt .mk').forEach((x) => x.remove());
+    for (const m of marks) {
+      for (const i of m.picked) {
+        const opt = this.el.querySelector(`.sopt[data-i="${i}"]`);
+        opt?.insertAdjacentHTML('beforeend', `<em class="mk" style="--c:${m.color}" title="A teammate's pick">${esc(m.initials)}</em>`);
+      }
+    }
+    const box = $(this.el, '[data-marks]');
+    const who = marks.filter((m) => m.picked.length);
+    box.hidden = !who.length;
+    box.innerHTML = who.length ? `💡 ${who.map((m) => `<em class="mk" style="--c:${m.color}">${esc(m.initials)}</em>`).join('')} ${who.length > 1 ? 'are' : 'is'} looking at this too: their picks are marked.` : '';
   }
 
   private move(k: number, d: number) {

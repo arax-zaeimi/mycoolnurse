@@ -43,6 +43,8 @@ const POSES: Partial<Record<Mood, Pose>> = {
   },
 };
 const LIMBS = ['upperR', 'foreR', 'upperL', 'foreL'] as const;
+/** The scrubs' teal in the model's texture (linear colour): its hue (0 to 1), how far around it counts, and its brightness. */
+const SCRUB_HUE = 0.48, SCRUB_RANGE = 0.07, SCRUB_V = 0.34;
 
 /**
  * The 3D-model nurse (public/models/nurse.glb, made in Meshy). Plays the model's own
@@ -66,8 +68,12 @@ export class ModelNurse implements NurseLike {
   private headZ = 0;
   private hop = 0;
 
+  /** The scrub colour shader's uniforms, shared by every material of this nurse. */
+  private scrub = { uScrubTo: { value: new THREE.Color() }, uScrubOn: { value: 0 } };
+
   /** `height`: on-screen height. 2.5 matches Nova in the cartoon scenes; the ward uses real metres. */
-  constructor(private height = 2.5) {
+  constructor(private height = 2.5, scrub?: string) {
+    if (scrub) this.setScrub(scrub);
     this.fallback!.root.scale.setScalar(height / 2.5);
     this.root.add(this.fallback!.root, this.inner);
     loadModel(TOYS ? 'toys/nurse' : 'nurse').then((g) => this.build(g)).catch((e) => console.warn('Nurse model failed to load; keeping Nova.', e));
@@ -75,7 +81,13 @@ export class ModelNurse implements NurseLike {
 
   private build(gltf: GLTF) {
     const model = instance(gltf);
-    model.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.frustumCulled = false; });
+    model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.frustumCulled = false;
+      // Each nurse gets her own materials, so her scrubs can be her own colour.
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => this.tintable(m)) : this.tintable(mesh.material);
+    });
     // Skinned meshes are measured through their bones: their transforms must be current (Meshy's
     // toy rigs are in centimetres under a 0.01 armature, so stale ones are badly off).
     model.updateMatrixWorld(true);
@@ -99,6 +111,48 @@ export class ModelNurse implements NurseLike {
     this.root.remove(this.fallback!.root);
     this.fallback = null;
     this.play();
+  }
+
+  /** Recolours the scrubs (the model's teal) to this colour, keeping the shading. */
+  setScrub(color: string) {
+    this.scrub.uScrubTo.value.set(color);
+    this.scrub.uScrubOn.value = 1;
+  }
+
+  private tintable(src: THREE.Material): THREE.Material {
+    const m = src.clone();
+    const u = this.scrub;
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, u);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', `#include <common>
+uniform vec3 uScrubTo;
+uniform float uScrubOn;`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+if (uScrubOn > 0.5) {
+  // The scrubs are the model's teal: find that hue and give it the nurse's colour, same shading.
+  vec3 c = diffuseColor.rgb;
+  float mx = max(c.r, max(c.g, c.b));
+  float mn = min(c.r, min(c.g, c.b));
+  float d = mx - mn;
+  float h = 0.0;
+  if (d > 1e-5) {
+    if (mx == c.r) h = mod((c.g - c.b) / d, 6.0);
+    else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
+    else h = (c.r - c.g) / d + 4.0;
+    h /= 6.0;
+  }
+  float sat = mx > 0.0 ? d / mx : 0.0;
+  float dh = abs(h - ${SCRUB_HUE.toFixed(3)});
+  dh = min(dh, 1.0 - dh);
+  float k = (1.0 - smoothstep(${SCRUB_RANGE.toFixed(3)}, ${(SCRUB_RANGE + 0.05).toFixed(3)}, dh)) * smoothstep(0.15, 0.32, sat);
+  float tv = max(uScrubTo.r, max(uScrubTo.g, uScrubTo.b));
+  vec3 tinted = uScrubTo * clamp(mx / ${SCRUB_V.toFixed(3)}, 0.0, 1.6 / max(tv, 0.05));
+  diffuseColor.rgb = mix(c, tinted, k);
+}`);
+    };
+    m.customProgramCacheKey = () => 'scrub';
+    return m;
   }
 
   setMood(m: Mood, dur = 0) {

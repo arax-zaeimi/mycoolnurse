@@ -37,6 +37,10 @@ export const mockJson: JsonFn = async (_keys, e, a) => {
       ],
     } };
   }
+  if (a.name === 'chat_moderation') {
+    const bad = /\[mock-block\]|i hate (all|every)/i.test(a.prompt);
+    return { ...base, usage: { input: 400, output: 30 }, data: bad ? { allow: false, category: 'hate', severity: 2, reason: '[test] hateful' } : { allow: true, category: 'ok', severity: 0, reason: '' } };
+  }
   if (a.name === 'sim_grade') return { ...base, data: { score: 0.8, feedback: '[test grade] Mostly complete.', missed: ['Lactate trend'] } };
   const n = (a.prompt.match(/^Stage \d+ /gm) || []).length;
   const end = /This is the end of the case/.test(a.prompt);

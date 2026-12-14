@@ -4,46 +4,26 @@
 import '@fontsource/fredoka/500.css';
 import '@fontsource/fredoka/600.css';
 import './admin.css';
-import { api, config, me, signIn, signOut, completeSignIn, ApiError } from '../net/api';
+import { api, config, me, signIn, signOut, completeSignIn } from '../net/api';
 import { TRACKS, ACAD_SOURCES, type Step } from '../data/academy';
-import { esc } from '../ui/html';
+import { $, $$, esc, money, num, toast, errText, type Provider, type Effort, type Price, type Overview, type UsageRow } from './kit';
+import * as ops from './ops';
 
-type Provider = 'anthropic' | 'openai';
-type Effort = 'default' | 'low' | 'medium' | 'high';
-interface Price { input: number; output: number }
-interface Settings {
-  tutorEnabled: boolean; provider: Provider; model: string; effort: Effort; maxTokens: number;
-  perMinute: number; guestPerDay: number; userPerDay: number; prices: Record<string, Price>; updatedAt?: string; updatedBy?: string;
-  simEnabled: boolean; simModel: string; simEffort: Effort; simMaxTokens: number; simGuestPerDay: number; simUserPerDay: number;
-}
-interface UsageRow { date: string; provider: string; model: string; questions: number; input: number; output: number; cost: number | null }
-interface Overview { settings: Settings; keys: Record<Provider, boolean>; today: UsageRow[]; me: string }
 interface UserRow { sub: string; username: string; email: string; status: string; enabled: boolean; created: string; admin: boolean; progress: null | { xp: number; shifts: number; lessons: number; name: string; updatedAt: string } }
 interface ContentItem { id: string; kind: 'lesson' | 'track'; trackId?: string; published: boolean; data: Record<string, unknown>; updatedAt: string; updatedBy: string }
 interface AnswerOut { provider: string; model: string; parts?: { text: string; cites: number[] }[]; sources?: { title: string; url: string; quotes: string[] }[]; usage?: { input: number; output: number }; ms?: number; cost?: number | null; error?: string; refused?: boolean; truncated?: boolean }
-
-const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
-const $$ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => [...root.querySelectorAll<T>(sel)];
-const money = (n: number | null | undefined) => (n == null ? '—' : n < 0.01 && n > 0 ? '<$0.01' : '$' + n.toFixed(n < 10 ? 3 : 2));
-const num = (n: number) => n.toLocaleString();
 const PROVIDERS: Record<Provider, string> = { anthropic: 'Claude (Anthropic)', openai: 'OpenAI' };
 
-function toast(msg: string, bad = false) {
-  const t = document.createElement('div');
-  t.className = 'toast' + (bad ? ' bad' : '');
-  t.textContent = msg;
-  document.body.appendChild(t);
-  requestAnimationFrame(() => t.classList.add('show'));
-  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, 3200);
-}
-const errText = (e: unknown) => e instanceof ApiError ? (e.detail || e.code) : String(e);
-
 // ── Shell ──────────────────────────────────────────────────────────────
-const SECTIONS = [
-  ['overview', '📊', 'Overview'], ['engine', '🧠', 'AI engine'], ['compare', '⚖️', 'Compare models'],
-  ['content', '📚', 'Content'], ['users', '👩‍⚕️', 'Nurses'], ['usage', '💳', 'Usage & cost'],
-] as const;
-type Section = typeof SECTIONS[number][0];
+type View = (v: HTMLElement, arg?: string) => Promise<void | (() => void)>;
+const GROUPS: [string, [string, string, string, View][]][] = [
+  ['Monitor', [['overview', '📊', 'Overview', ops.overview], ['rooms', '👥', 'Live shifts', ops.rooms], ['logs', '📜', 'Log', ops.logs], ['performance', '⚡', 'Performance', ops.performance_]]],
+  ['Money', [['budget', '💰', 'Budget & spend', ops.budget], ['usage', '💳', 'Usage by model', usage]]],
+  ['AI', [['engine', '🧠', 'AI engine', engine], ['compare', '⚖️', 'Compare models', compare]]],
+  ['Community', [['moderation', '🛡️', 'Moderation', ops.moderation], ['flags', '⚑', 'Content reports', ops.flags], ['users', '👩‍⚕️', 'Nurses', users]]],
+  ['Manage', [['content', '📚', 'Content', content], ['app', '⚙️', 'App & features', ops.app], ['audit', '🧾', 'Audit trail', (v) => ops.logs(v, 'kind=audit')]]],
+];
+const VIEWS = new Map(GROUPS.flatMap(([, xs]) => xs.map((x) => [x[0], x[3]] as const)));
 
 const root = $('#admin');
 
@@ -65,59 +45,49 @@ async function boot() {
   root.innerHTML = `
     <aside class="side">
       <div class="brand"><span>✚</span><b>MyCoolNurse</b><small>Admin</small></div>
-      <nav>${SECTIONS.map(([k, i, l]) => `<a href="#${k}" data-s="${k}"><span>${i}</span>${l}</a>`).join('')}</nav>
+      <button class="b small menu" id="menu" aria-label="Menu">☰</button>
+      <nav>${GROUPS.map(([g, xs]) => `<small class="grp">${g}</small>${xs.map(([k, i, l]) => `<a href="#${k}" data-s="${k}"><span>${i}</span>${l}<em data-badge="${k}" hidden></em></a>`).join('')}`).join('')}</nav>
       <div class="who"><small>Signed in as</small><b>${esc(u.email)}</b><button class="b small" id="out">Sign out</button><a class="b small" href="./">Open the game ↗</a></div>
     </aside>
     <main class="main"><div id="view"></div></main>`;
   $('#out').onclick = () => signOut();
+  $('#menu').onclick = () => document.body.classList.toggle('nav-open');
   window.addEventListener('hashchange', route);
   route();
+  void badges();
+  setInterval(() => { if (!document.hidden) void badges(); }, 60_000);
+}
+
+/** Counts that need attention, on the menu: open reports, live shifts, budget warning. */
+async function badges() {
+  try {
+    const h = await api<{ flags: { open: number }; rooms: { open: number }; spend: { warning: boolean } }>('/admin/health');
+    const set = (k: string, n: number | string, bad = false) => { const b = document.querySelector<HTMLElement>(`[data-badge="${k}"]`); if (b) { b.hidden = !n; b.textContent = String(n); b.classList.toggle('bad', bad); } };
+    set('flags', h.flags.open, true);
+    set('rooms', h.rooms.open);
+    set('budget', h.spend.warning ? '!' : 0, true);
+  } catch { /* each page shows its own errors */ }
 }
 
 const gate = (icon: string, title: string, text: string, extra = '') =>
   `<div class="gate"><div class="gate-card"><div class="gate-ic">${icon}</div><h1>${title}</h1><p>${text}</p>${extra}</div></div>`;
 
+let cleanup: (() => void) | null = null;
+let routeSeq = 0;
 function route() {
-  const s = (location.hash.slice(1) || 'overview') as Section;
-  $$('.side nav a').forEach((a) => a.classList.toggle('on', a.dataset.s === s));
+  const [s, arg] = (location.hash.slice(1) || 'overview').split('?') as [string, string | undefined];
+  const name = VIEWS.has(s) ? s : 'overview';
+  $$('.side nav a').forEach((a) => a.classList.toggle('on', a.dataset.s === name));
+  document.body.classList.remove('nav-open');
+  document.querySelector('.drawer')?.remove();
+  cleanup?.();
+  cleanup = null;
+  const seq = ++routeSeq;
   const view = $('#view');
   view.innerHTML = '<div class="loading"><i></i><i></i><i></i></div>';
-  const r = { overview, engine, compare, content, users, usage }[s] || overview;
-  r(view).catch((e) => { view.innerHTML = `<div class="card bad"><b>Couldn't load this page</b><p>${esc(errText(e))}</p></div>`; });
-}
-
-// ── Overview ───────────────────────────────────────────────────────────
-async function overview(v: HTMLElement) {
-  const o = await api<Overview>('/admin/overview');
-  const s = o.settings;
-  const tq = o.today.reduce((n, r) => n + r.questions, 0);
-  const tc = o.today.reduce((n, r) => n + (r.cost || 0), 0);
-  v.innerHTML = `
-    <header class="ph"><h1>Overview</h1><p>How Nova, the AI tutor, is set up right now.</p></header>
-    <div class="tiles">
-      <div class="tile"><small>Tutor</small><b>${s.tutorEnabled ? '<span class="dot on"></span>On' : '<span class="dot"></span>Off'}</b><button class="b small" id="tog">${s.tutorEnabled ? 'Switch off' : 'Switch on'}</button></div>
-      <div class="tile"><small>Live cases</small><b>${s.simEnabled ? '<span class="dot on"></span>On' : '<span class="dot"></span>Off'}</b><button class="b small" id="togsim">${s.simEnabled ? 'Switch off' : 'Switch on'}</button></div>
-      <div class="tile"><small>Engine</small><b>${esc(PROVIDERS[s.provider])}</b><code>${esc(s.model)}</code>${s.simModel ? `<code>cases: ${esc(s.simModel)}</code>` : ''}</div>
-      <div class="tile"><small>Questions today</small><b>${num(tq)}</b></div>
-      <div class="tile"><small>Cost today (estimate)</small><b>${money(tc)}</b></div>
-    </div>
-    <div class="card">
-      <h3>API keys</h3>
-      <p class="muted">Keys are stored encrypted in AWS (SSM Parameter Store) and only the server can read them. This page only shows whether each is set.</p>
-      <div class="keys">${(Object.keys(PROVIDERS) as Provider[]).map((p) => `<div class="key ${o.keys[p] ? 'ok' : ''}"><span>${o.keys[p] ? '✓' : '✗'}</span><b>${PROVIDERS[p]}</b><small>${o.keys[p] ? 'Key set' : 'No key yet: see the README, "Set the AI keys"'}</small></div>`).join('')}</div>
-    </div>
-    <div class="card"><h3>Limits</h3>
-      <div class="kv"><span>Questions per minute per device</span><b>${s.perMinute}</b><span>Questions per day, guest</span><b>${s.guestPerDay}</b><span>Questions per day, signed-in nurse</span><b>${s.userPerDay}</b><span>Max answer length</span><b>${num(s.maxTokens)} tokens</b><span>Live-case AI calls per day, guest</span><b>${s.simGuestPerDay}</b><span>Live-case AI calls per day, signed-in nurse</span><b>${s.simUserPerDay}</b></div>
-      ${s.updatedAt ? `<p class="muted small">Last changed ${new Date(s.updatedAt).toLocaleString()} by ${esc(s.updatedBy)}</p>` : ''}
-    </div>`;
-  $('#tog', v).onclick = async () => {
-    try { await api('/admin/settings', { method: 'PUT', body: { tutorEnabled: !s.tutorEnabled } }); toast(s.tutorEnabled ? 'Tutor switched off' : 'Tutor switched on'); route(); }
-    catch (e) { toast(errText(e), true); }
-  };
-  $('#togsim', v).onclick = async () => {
-    try { await api('/admin/settings', { method: 'PUT', body: { simEnabled: !s.simEnabled } }); toast(s.simEnabled ? 'Live cases switched off' : 'Live cases switched on'); route(); }
-    catch (e) { toast(errText(e), true); }
-  };
+  scrollTo(0, 0);
+  VIEWS.get(name)!(view, arg).then((c) => { if (typeof c === 'function') { if (seq === routeSeq) cleanup = c; else c(); } })
+    .catch((e) => { if (seq === routeSeq) view.innerHTML = `<div class="card bad"><b>Couldn't load this page</b><p>${esc(errText(e))}</p></div>`; });
 }
 
 // ── AI engine ──────────────────────────────────────────────────────────
@@ -158,6 +128,11 @@ async function engine(v: HTMLElement) {
         <label>Calls per day, guest<input name="simGuestPerDay" type="number" min="0" value="${s.simGuestPerDay}" /></label>
         <label>Calls per day, signed in<input name="simUserPerDay" type="number" min="0" value="${s.simUserPerDay}" /></label>
       </div>
+      <h3>Smaller jobs <small class="muted">Short replies: a small, cheap model is enough. Empty = the case model.</small></h3>
+      <div class="grid2">
+        <label>Shift director (pace, admissions, surprises)<input name="shiftModel" list="models" value="${esc(s.shiftModel)}" placeholder="same as cases" autocomplete="off" /></label>
+        <label>Chat moderation<input name="modModel" list="models" value="${esc(s.modModel)}" placeholder="same as cases" autocomplete="off" /></label>
+      </div>
       <h3>Prices <small class="muted">US$ per million tokens, for the cost estimates. Check them against your provider's price list.</small></h3>
       <table class="tbl prices"><thead><tr><th>Model id</th><th>Input</th><th>Output</th><th></th></tr></thead>
         <tbody>${Object.entries(s.prices).map(([m, p]) => priceRow(m, p)).join('')}</tbody></table>
@@ -188,6 +163,7 @@ async function engine(v: HTMLElement) {
       maxTokens: Number(d.get('maxTokens')), perMinute: Number(d.get('perMinute')), guestPerDay: Number(d.get('guestPerDay')), userPerDay: Number(d.get('userPerDay')), prices,
       simModel: String(d.get('simModel') || '').trim(), simEffort: d.get('simEffort'), simMaxTokens: Number(d.get('simMaxTokens')),
       simGuestPerDay: Number(d.get('simGuestPerDay')), simUserPerDay: Number(d.get('simUserPerDay')),
+      shiftModel: String(d.get('shiftModel') || '').trim(), modModel: String(d.get('modModel') || '').trim(),
     };
     try { await api('/admin/settings', { method: 'PUT', body }); toast('Saved. Nova uses ' + body.model + ' now.'); }
     catch (x) { toast(errText(x), true); }
@@ -434,7 +410,7 @@ async function users(v: HTMLElement, q = '', next?: string) {
         <td><small>${u.created ? new Date(u.created).toLocaleDateString() : '—'}</small></td>
         <td>${u.progress ? `<small>${num(u.progress.xp)} XP · ${u.progress.shifts} shifts · ${u.progress.lessons} lessons<br><span class="muted">synced ${new Date(u.progress.updatedAt).toLocaleDateString()}</span></small>` : '<small class="muted">no saved progress</small>'}</td>
         <td>${u.enabled ? '<span class="pill g">Active</span>' : '<span class="pill r">Disabled</span>'} <small class="muted">${esc(u.status.toLowerCase().replace(/_/g, ' '))}</small></td>
-        <td class="nowrap">${u.sub === self ? '<small class="muted">you</small>' : `
+        <td class="nowrap"><button class="b small" data-nurse="${esc(u.sub)}" data-username="${esc(u.username)}">Details</button> ${u.sub === self ? '<small class="muted">you</small>' : `
           <button class="b small" data-act="enabled" data-v="${!u.enabled}" data-u="${esc(u.username)}" data-sub="${esc(u.sub)}">${u.enabled ? 'Disable' : 'Enable'}</button>
           <button class="b small" data-act="admin" data-v="${!u.admin}" data-u="${esc(u.username)}" data-sub="${esc(u.sub)}">${u.admin ? 'Remove admin' : 'Make admin'}</button>
           <button class="b small" data-act="resetProgress" data-v="true" data-u="${esc(u.username)}" data-sub="${esc(u.sub)}">Reset progress</button>
@@ -444,6 +420,7 @@ async function users(v: HTMLElement, q = '', next?: string) {
     </div>`;
   $<HTMLFormElement>('#s', v).onsubmit = (e) => { e.preventDefault(); users(v, String(new FormData(e.target as HTMLFormElement).get('q') || '').trim()); };
   if (r.next) $('#more', v).onclick = () => users(v, q, r.next);
+  ops.wireNurseButtons(v);
   $$('[data-act]', v).forEach((b) => b.onclick = async () => {
     const act = b.dataset.act!, who = b.dataset.u!;
     const warn: Record<string, string> = { delete: `Delete ${who}'s account and progress? This can't be undone.`, resetProgress: `Erase ${who}'s saved progress?`, enabled: b.dataset.v === 'false' ? `Disable ${who}? They'll be signed out everywhere.` : '' };

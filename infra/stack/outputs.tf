@@ -5,6 +5,7 @@ output "site_url" {
 
 output "admin_url" { value = "${local.site_url}/admin.html" }
 output "api_url" { value = aws_apigatewayv2_api.api.api_endpoint }
+output "ws_url" { value = "${aws_apigatewayv2_api.live.api_endpoint}/${aws_apigatewayv2_stage.live.name}" }
 output "user_pool_id" { value = aws_cognito_user_pool.main.id }
 output "site_bucket" { value = aws_s3_bucket.site.bucket }
 output "distribution_id" { value = aws_cloudfront_distribution.site.id }

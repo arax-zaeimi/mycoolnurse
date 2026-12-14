@@ -4,6 +4,7 @@ import { getSettings, engineOf } from '../settings.js';
 import { getKeys } from '../keys.js';
 import { gatherDocs } from '../sources.js';
 import { AiError } from '../ai/types.js';
+import { metered, BudgetError, BUDGET_CODES } from '../budget.js';
 
 interface AskBody { q?: string; urls?: unknown; drug?: unknown; device?: unknown }
 
@@ -12,6 +13,7 @@ const AI_ERRORS = { no_key: 'off', key_rejected: 'ai_unavailable', failed: 'ai_e
 
 export const ask: Handler = async (req, caller, { store, answer }) => {
   const s = await getSettings(store);
+  if (s.maintenance) return err(503, 'maintenance');
   if (!s.tutorEnabled) return err(503, 'off');
   const b = parse<AskBody>(req) || {};
   const q = typeof b.q === 'string' ? b.q.trim().slice(0, 500) : '';
@@ -34,10 +36,11 @@ export const ask: Handler = async (req, caller, { store, answer }) => {
   if (!docs.length) return err(502, 'no_sources');
 
   try {
-    const a = await answer(await getKeys(), engineOf(s), docs, q);
-    await store.addUsage(day(), a.provider, a.model, a.usage.input, a.usage.output);
+    const keys = await getKeys();
+    const a = await metered(store, s, { feature: 'tutor', who: caller ? `u:${caller.sub}` : `d:${device}`, engine: engineOf(s) }, (e) => answer(keys, e, docs, q));
     return ok({ parts: a.parts, sources: a.sources, refused: a.refused, truncated: a.truncated });
   } catch (e) {
+    if (e instanceof BudgetError) return err(e.scope === 'maintenance' ? 503 : 429, BUDGET_CODES[e.scope]);
     const code = e instanceof AiError ? e.code : 'failed';
     console.error('ask failed:', code, (e as Error).message);
     return err(502, AI_ERRORS[code]);

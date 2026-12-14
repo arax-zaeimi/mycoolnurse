@@ -4,13 +4,14 @@
 // outputs, so one build works in every environment. Locally, VITE_API_URL points at the
 // development server (server/: npm start), which accepts a test sign-in instead of Cognito.
 
-export interface AppConfig { apiUrl: string; auth?: { domain: string; clientId: string } | null; dev?: boolean }
+export interface AppConfig { apiUrl: string; wsUrl?: string; auth?: { domain: string; clientId: string } | null; dev?: boolean }
 
 let cfg: Promise<AppConfig | null> | null = null;
 export function config(): Promise<AppConfig | null> {
   return (cfg ??= (async () => {
     const env = import.meta.env.VITE_API_URL as string | undefined;
-    if (env) return { apiUrl: env.replace(/\/$/, ''), auth: null, dev: true };
+    // The local server takes its live feed on the same port, at /ws.
+    if (env) return { apiUrl: env.replace(/\/$/, ''), wsUrl: env.replace(/\/$/, '').replace(/^http/, 'ws') + '/ws', auth: null, dev: true };
     try {
       const r = await fetch(`${import.meta.env.BASE_URL}config.json`, { cache: 'no-cache' });
       if (!r.ok) return null;
@@ -108,7 +109,12 @@ async function accessToken(): Promise<string | null> {
   return 'Bearer ' + t.access;
 }
 
-export class ApiError extends Error { constructor(public status: number, public code: string, public detail?: string) { super(detail || code); } }
+/** The Authorization header for the signed-in nurse (refreshed if needed), or null for a guest. */
+export const authHeader = () => accessToken();
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, public detail?: string, public body: Record<string, unknown> = {}) { super(detail || code); }
+}
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown; timeout?: number } = {}): Promise<T> {
   const c = await config();
@@ -124,7 +130,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     });
     const data = await r.json().catch(() => ({})) as { error?: string; detail?: string };
     if (r.status === 401 && data.error === 'invalid_token') writeTokens(null);
-    if (!r.ok) throw new ApiError(r.status, data.error || 'http_' + r.status, data.detail);
+    if (!r.ok) throw new ApiError(r.status, data.error || 'http_' + r.status, data.detail, data as Record<string, unknown>);
     return data as T;
   } catch (e) {
     if (e instanceof ApiError) throw e;

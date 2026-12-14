@@ -1,10 +1,13 @@
-// The realistic 3D unit: two bays (bed, patient, monitor, IV pump), a nurses' station with
-// the charting workstation, and the nurse walking or running between them. Sizes are in
-// metres. The room is built here in code; the people and equipment are the Meshy models.
+// The realistic 3D unit: bays (bed, patient, monitor, IV pump) along the back wall, a nurses'
+// station with the charting workstation, and the nurses walking or running between them. Sizes
+// are in metres. The room is built here in code; the people and equipment are the Meshy models.
 //
-//   back wall (z = -4.6)   [bay 1]  curtain  [bay 2]
+//   back wall (z = -4.6)   [bay 1]  curtain  [bay 2]  curtain  [bay 3] …
 //                          corridor (z = CORRIDOR)
 //   front (camera side)            nurses' station
+//
+// A solo shift has two bays. A co-op shift has more, and every nurse in it walks the same unit,
+// each in her own scrub colour with her initials over her head.
 import * as THREE from 'three';
 import { SceneCtl, canvasTexture, glowTexture, disposeTree } from './gfx';
 import { ModelNurse } from './modelNurse';
@@ -15,21 +18,43 @@ import { MonitorScreen, PumpScreen, ChartScreen, SCREENS, type Reading, type Cha
 export type Pick = { kind: 'bed' | 'monitor' | 'pump'; bed: number } | { kind: 'station' };
 export type Spot = { kind: 'bed'; bed: number } | { kind: 'station' } | { kind: 'home' };
 export type View = { kind: 'overview' } | { kind: 'bed' | 'monitor' | 'pump'; bed: number } | { kind: 'station' };
-export type BedStatus = 'empty' | 'calm' | 'waiting' | 'crisis';
+export type BedStatus = 'empty' | 'calm' | 'waiting' | 'crisis' | 'closed';
 
-const BED_X = [-2.6, 2.6];
+/** Bed centres along x: the solo unit's two, or evenly spaced for a bigger co-op unit. */
+function bedXs(n: number): number[] {
+  if (n <= 2) return [-2.6, 2.6];
+  return Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * BAY_W);
+}
+const BAY_W = 3.9;
 const BED_Z = -2.75;
 const BED_LEN = 2.15;
 const CORRIDOR = -0.55;
 /** The workstation, and where the nurse stands to use it: beside it, so the camera sees the screen. */
-const WORKSTATION = new THREE.Vector3(3.6, 0, 0.85);
-const STATION = new THREE.Vector3(4.15, 0, 1.45);
+const WORKSTATION_SOLO = new THREE.Vector3(3.6, 0, 0.85);
 const HOME = new THREE.Vector3(0, 0, 0.3);
+/** Side by side at the entrance, in view: 0, left, right, further left… */
+const homeSlot = (k: number) => HOME.clone().add(new THREE.Vector3((k % 2 ? -1 : 1) * Math.ceil(k / 2) * 0.95, 0, 0));
 const NURSE_H = 1.68;
 const MONITOR_H = 1.55;
 const PUMP_H = 1.85;
 const WS_H = 1.35;
-const STATUS_COLOR: Record<BedStatus, number> = { empty: 0x000000, calm: 0x2ee6c5, waiting: 0xffb020, crisis: 0xff3b4d };
+const STATUS_COLOR: Record<BedStatus, number> = { empty: 0x000000, calm: 0x2ee6c5, waiting: 0xffb020, crisis: 0xff3b4d, closed: 0x000000 };
+/** Where nurses stand at a bed: the first beside it, the next ones around it. Offsets from the bed centre, and which way they face. */
+const BED_SPOTS: { dx: number; dz: number; face: number }[] = [
+  { dx: 1.0, dz: 0.25, face: -Math.PI / 2 }, { dx: 0.35, dz: 1.55, face: Math.PI }, { dx: -0.45, dz: 1.55, face: Math.PI }, { dx: 1.1, dz: 1.2, face: -Math.PI * 0.75 },
+];
+
+/** A nurse who walks the unit: the player, or a teammate in a co-op shift. */
+export interface Walker {
+  id: string;
+  nurse: ModelNurse;
+  path: THREE.Vector3[];
+  arrive: (() => void) | null;
+  running: boolean;
+  faceAtEnd: number;
+  spot: Spot;
+  badge: THREE.Sprite | null;
+}
 
 interface Bay {
   x: number;
@@ -48,10 +73,17 @@ interface Bay {
 
 export class WardScene implements SceneCtl {
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(42, 1, 0.05, 80);
-  nurse = new ModelNurse(NURSE_H);
+  camera = new THREE.PerspectiveCamera(42, 1, 0.05, 120);
+  nurse: ModelNurse;
   bays: Bay[] = [];
   chart = new ChartScreen(WS_H);
+  /** The player (always first) and teammates. */
+  walkers = new Map<string, Walker>();
+  private me: Walker;
+  private bedX: number[];
+  private width: number;
+  private workstation: THREE.Vector3;
+  private station: THREE.Vector3;
   /** Fraction of the screen covered by the bottom panel: the 3D view centres above it. */
   panel = 0.45;
   /** Fraction covered by the top bar: close-ups (the monitor) keep clear of it too. */
@@ -63,15 +95,19 @@ export class WardScene implements SceneCtl {
   private h = 1;
   private camPos = new THREE.Vector3(0, 14, 12);
   private camTarget = new THREE.Vector3(0, 0, -1);
-  private path: THREE.Vector3[] = [];
-  private arrive: (() => void) | null = null;
-  private faceAtEnd = 0;
-  private running = false;
   private ray = new THREE.Raycaster();
   private tmp = new THREE.Vector3();
 
-  constructor() {
+  /** `beds`: 2 for a solo shift, more for co-op. `scrub`: the player's colour (co-op). */
+  constructor(beds = 2, scrub?: string) {
     const s = this.scene;
+    this.bedX = bedXs(beds);
+    this.width = beds <= 2 ? 13 : Math.max(13, beds * BAY_W + 2.6);
+    // Solo: the station to the right, as it always was. Co-op: in the middle, nearest to every bed.
+    this.workstation = beds <= 2 ? WORKSTATION_SOLO.clone() : new THREE.Vector3(0.9, 0, 1.15);
+    this.station = this.workstation.clone().add(new THREE.Vector3(0.55, 0, 0.6));
+    this.nurse = new ModelNurse(NURSE_H, scrub);
+    this.me = this.makeWalker('me', this.nurse);
     s.background = new THREE.Color(0x1a2238);
     s.add(new THREE.HemisphereLight(0xf4f7ff, 0x6a6f80, 1.9));
     const sun = new THREE.DirectionalLight(0xfff6ea, 2.2);
@@ -82,11 +118,76 @@ export class WardScene implements SceneCtl {
     sun.shadow.bias = -0.0005;
     s.add(sun);
     this.buildRoom();
-    BED_X.forEach((x, i) => this.bays.push(this.buildBay(x, i)));
+    this.bedX.forEach((x, i) => this.bays.push(this.buildBay(x, i)));
     this.buildStation();
     this.nurse.root.position.copy(HOME);
     this.nurse.root.rotation.y = Math.PI;
     s.add(this.nurse.root);
+  }
+
+  private makeWalker(id: string, nurse: ModelNurse): Walker {
+    const w: Walker = { id, nurse, path: [], arrive: null, running: false, faceAtEnd: Math.PI, spot: { kind: 'home' }, badge: null };
+    this.walkers.set(id, w);
+    return w;
+  }
+
+  // ── Teammates (co-op) ──
+
+  /** Adds a teammate, standing at the unit's entrance. */
+  addMate(id: string, color: string, initials: string) {
+    if (this.walkers.has(id)) return this.setMate(id, color, initials);
+    const n = new ModelNurse(NURSE_H, color);
+    n.root.position.copy(homeSlot(this.walkers.size + 1));
+    n.root.rotation.y = Math.PI;
+    this.scene.add(n.root);
+    const w = this.makeWalker(id, n);
+    this.setBadge(w, color, initials);
+  }
+
+  setMate(id: string, color: string, initials: string) {
+    const w = this.walkers.get(id);
+    if (!w) return;
+    w.nurse.setScrub(color);
+    this.setBadge(w, color, initials);
+  }
+
+  removeMate(id: string) {
+    const w = this.walkers.get(id);
+    if (!w || w === this.me) return;
+    this.scene.remove(w.nurse.root);
+    disposeTree(w.nurse.root);
+    this.walkers.delete(id);
+  }
+
+  /** The player's own badge (co-op only), with her colour. */
+  setMe(color: string, initials: string) {
+    this.nurse.setScrub(color);
+    this.setBadge(this.me, color, initials);
+  }
+
+  private setBadge(w: Walker, color: string, initials: string) {
+    const tex = canvasTexture(128, 128, (c, wd, h) => {
+      c.beginPath(); c.arc(wd / 2, h / 2, 56, 0, Math.PI * 2);
+      c.fillStyle = color; c.fill();
+      c.lineWidth = 8; c.strokeStyle = '#fff'; c.stroke();
+      c.fillStyle = '#fff'; c.font = '700 50px Fredoka, system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(initials.slice(0, 2), wd / 2, h / 2 + 3);
+    });
+    if (w.badge) { (w.badge.material as THREE.SpriteMaterial).map?.dispose(); (w.badge.material as THREE.SpriteMaterial).map = tex; (w.badge.material as THREE.SpriteMaterial).needsUpdate = true; return; }
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    sp.scale.setScalar(0.42);
+    sp.position.y = NURSE_H + 0.32;
+    sp.renderOrder = 10;
+    w.nurse.root.add(sp);
+    w.badge = sp;
+  }
+
+  /** Where a nurse is on the screen (px), for speech bubbles over her head. */
+  nurseAnchor(id: string) {
+    const w = id === 'me' ? this.me : this.walkers.get(id);
+    if (!w) return null;
+    const v = this.tmp.copy(w.nurse.root.position).setY(NURSE_H + 0.62).project(this.camera);
+    return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, visible: v.z < 1 && Math.abs(v.x) <= 1.05 && Math.abs(v.y) <= 1.05 };
   }
 
   // ── Building the unit ──
@@ -101,8 +202,9 @@ export class WardScene implements SceneCtl {
       for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(120,130,140,${Math.random() * 0.08})`; c.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
     });
     tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
-    tiles.repeat.set(13, 10);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(13, 10), new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.55 }));
+    const W = this.width, half = W / 2;
+    tiles.repeat.set(W, 10);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, 10), new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.55 }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.z = -0.3;
     floor.receiveShadow = true;
@@ -115,20 +217,26 @@ export class WardScene implements SceneCtl {
       s.add(m);
       return m;
     };
-    box(13, 2.7, 0.15, 0xe8ecf0, 0, 1.35, -4.68);              // back wall
-    box(0.15, 2.7, 9.6, 0xe3e8ed, -6.5, 1.35, -0.1);           // side walls
-    box(0.15, 2.7, 9.6, 0xe3e8ed, 6.5, 1.35, -0.1);
-    box(13, 0.12, 0.17, 0x9aa6b2, 0, 0.06, -4.6);              // skirting
+    box(W, 2.7, 0.15, 0xe8ecf0, 0, 1.35, -4.68);               // back wall
+    box(0.15, 2.7, 9.6, 0xe3e8ed, -half, 1.35, -0.1);          // side walls
+    box(0.15, 2.7, 9.6, 0xe3e8ed, half, 1.35, -0.1);
+    box(W, 0.12, 0.17, 0x9aa6b2, 0, 0.06, -4.6);               // skirting
 
-    // Curtain between the bays, on its track.
-    const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.0, 3.0), new THREE.MeshStandardMaterial({ color: 0xa9d3cc, roughness: 1 }));
-    curtain.position.set(0, 1.15, -3.1);
-    curtain.castShadow = curtain.receiveShadow = true;
-    s.add(curtain);
-    box(0.04, 0.04, 3.2, 0x8a96a3, 0, 2.2, -3.1);
+    // Curtains between the bays, on their tracks.
+    const xs = this.bedX;
+    const between = xs.slice(1).map((x, i) => (x + xs[i]) / 2);
+    const curtainMat = new THREE.MeshStandardMaterial({ color: 0xa9d3cc, roughness: 1 });
+    for (const cx of between) {
+      const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.0, 3.0), curtainMat);
+      curtain.position.set(cx, 1.15, -3.1);
+      curtain.castShadow = curtain.receiveShadow = true;
+      s.add(curtain);
+      box(0.04, 0.04, 3.2, 0x8a96a3, cx, 2.2, -3.1);
+    }
 
     // Windows (night) between the headwalls.
-    for (const x of [-5.2, 0, 5.2]) {
+    const windows = xs.length <= 2 ? [-5.2, 0, 5.2] : [xs[0] - BAY_W / 2, ...between, xs[xs.length - 1] + BAY_W / 2].filter((x) => Math.abs(x) < half - 0.8);
+    for (const x of windows) {
       const win = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.0), new THREE.MeshBasicMaterial({ color: 0x1b2a55 }));
       win.position.set(x, 1.75, -4.59);
       s.add(win);
@@ -136,7 +244,7 @@ export class WardScene implements SceneCtl {
     }
 
     // Headwalls: gas outlets and the bed number.
-    BED_X.forEach((x, i) => {
+    xs.forEach((x, i) => {
       box(1.7, 0.55, 0.06, 0xc5d3e0, x, 1.45, -4.57);
       [[0x2bb34a, -0.45], [0xf2f2f2, -0.25], [0x222222, 0.25]].forEach(([c, dx]) => {
         const o = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 12), mat(c as number, 0.4));
@@ -151,11 +259,12 @@ export class WardScene implements SceneCtl {
       s.add(sign);
     });
 
-    // Nurses' station counter.
-    box(3.2, 1.05, 0.7, 0xf2f2f2, 3.6, 0.525, 3.1);
-    box(3.3, 0.06, 0.85, 0xa57f5a, 3.6, 1.08, 3.05, 0.6);
-    box(0.7, 1.05, 1.6, 0xf2f2f2, 5.55, 0.525, 2.25);
-    box(0.85, 0.06, 1.7, 0xa57f5a, 5.55, 1.08, 2.25, 0.6);
+    // Nurses' station counter, behind the workstation.
+    const dx = this.workstation.x - WORKSTATION_SOLO.x, dz = this.workstation.z - WORKSTATION_SOLO.z;
+    box(3.2, 1.05, 0.7, 0xf2f2f2, 3.6 + dx, 0.525, 3.1 + dz);
+    box(3.3, 0.06, 0.85, 0xa57f5a, 3.6 + dx, 1.08, 3.05 + dz, 0.6);
+    box(0.7, 1.05, 1.6, 0xf2f2f2, 5.55 + dx, 0.525, 2.25 + dz);
+    box(0.85, 0.06, 1.7, 0xa57f5a, 5.55 + dx, 1.08, 2.25 + dz, 0.6);
   }
 
   private buildBay(x: number, i: number): Bay {
@@ -203,7 +312,7 @@ export class WardScene implements SceneCtl {
   }
 
   private buildStation() {
-    this.stationObj.position.copy(WORKSTATION);
+    this.stationObj.position.copy(this.workstation);
     this.stationObj.userData.pick = { kind: 'station' } satisfies Pick;
     this.scene.add(this.stationObj);
     loadModel('workstation').then((g) => { const m = fitted(instance(g), WS_H); m.add(this.chart.mesh); this.stationObj.add(m); });
@@ -228,6 +337,7 @@ export class WardScene implements SceneCtl {
 
   setStatus(bed: number, s: BedStatus) {
     const b = this.bays[bed];
+    if (!b) return;
     b.status = s;
     (b.halo.material as THREE.MeshBasicMaterial).color.setHex(STATUS_COLOR[s]);
     b.patient?.setState(s === 'crisis' ? 'distress' : b.patient.state === 'talking' ? 'talking' : 'calm');
@@ -248,11 +358,33 @@ export class WardScene implements SceneCtl {
 
   setView(v: View) { this.view = v; }
 
-  /** Walks (or runs) to a spot along the corridor; resolves on arrival. */
-  walkTo(spot: Spot, run = false): Promise<void> {
-    const p = this.nurse.root.position;
-    const target = spot.kind === 'bed' ? new THREE.Vector3(BED_X[spot.bed] + 1.0, 0, BED_Z + 0.25) : spot.kind === 'station' ? STATION.clone() : HOME.clone();
-    this.faceAtEnd = spot.kind === 'bed' ? -Math.PI / 2 : spot.kind === 'station' ? Math.atan2(WORKSTATION.x - STATION.x, WORKSTATION.z - STATION.z) : Math.PI;
+  /** Walks (or runs) the player to a spot along the corridor; resolves on arrival. */
+  walkTo(spot: Spot, run = false): Promise<void> { return this.walk(this.me, spot, run); }
+
+  /** Walks (or runs) a teammate to a spot. */
+  walkMate(id: string, spot: Spot, run = false) {
+    const w = this.walkers.get(id);
+    if (w && w !== this.me) void this.walk(w, spot, run);
+  }
+
+  private walk(w: Walker, spot: Spot, run: boolean): Promise<void> {
+    const p = w.nurse.root.position;
+    // Others already at (or heading to) the same place: stand beside them, not inside them.
+    const same = (a: Spot, b: Spot) => a.kind === b.kind && (a.kind !== 'bed' || (b.kind === 'bed' && a.bed === b.bed));
+    const k = [...this.walkers.values()].filter((o) => o !== w && same(o.spot, spot)).length;
+    w.spot = spot;
+    let target: THREE.Vector3;
+    if (spot.kind === 'bed') {
+      const at = BED_SPOTS[k % BED_SPOTS.length];
+      target = new THREE.Vector3((this.bedX[spot.bed] ?? 0) + at.dx, 0, BED_Z + at.dz);
+      w.faceAtEnd = at.face;
+    } else if (spot.kind === 'station') {
+      target = this.station.clone().add(new THREE.Vector3(k * 0.7, 0, k * 0.35));
+      w.faceAtEnd = Math.atan2(this.workstation.x - this.station.x, this.workstation.z - this.station.z);
+    } else {
+      target = homeSlot(k);
+      w.faceAtEnd = Math.PI;
+    }
     const pts: THREE.Vector3[] = [];
     const near = (a: THREE.Vector3, b: THREE.Vector3) => a.distanceTo(b) < 0.15;
     if (Math.abs(p.x - target.x) > 0.3 || near(p, target)) {
@@ -261,17 +393,17 @@ export class WardScene implements SceneCtl {
       pts.push(b);
     }
     pts.push(target);
-    this.path = pts.filter((q, k) => k === pts.length - 1 || !near(q, p));
-    this.running = run;
-    this.arrive?.();
-    return new Promise((res) => { this.arrive = res; });
+    w.path = pts.filter((q, i) => i === pts.length - 1 || !near(q, p));
+    w.running = run;
+    w.arrive?.();
+    return new Promise((res) => { w.arrive = res; });
   }
 
-  get walking() { return this.path.length > 0; }
+  get walking() { return this.me.path.length > 0; }
 
   /** Screen position (px) of a point above a bed, for the alert bubbles. */
   anchor(bed: number) {
-    const v = this.tmp.set(BED_X[bed], 2.35, BED_Z).project(this.camera);
+    const v = this.tmp.set(this.bedX[bed] ?? 0, 2.35, BED_Z).project(this.camera);
     return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, visible: v.z < 1, offscreen: v.x < -1 ? -1 : v.x > 1 ? 1 : 0 };
   }
 
@@ -295,40 +427,41 @@ export class WardScene implements SceneCtl {
   }
 
   update(dt: number, t: number) {
-    this.moveNurse(dt);
-    this.nurse.update(dt, t);
+    for (const w of this.walkers.values()) { this.moveWalker(w, dt); w.nurse.update(dt, t); }
     for (const b of this.bays) {
       b.patient?.update(dt, t);
       b.monitor.update(dt, t);
       b.pump.update(dt, t);
       const m = b.halo.material as THREE.MeshBasicMaterial;
-      m.opacity = b.status === 'empty' || !b.patient ? 0 : b.status === 'crisis' ? 0.55 + Math.sin(t * 7) * 0.3 : b.status === 'waiting' ? 0.45 + Math.sin(t * 3) * 0.15 : 0.22;
+      m.opacity = b.status === 'empty' || b.status === 'closed' || !b.patient ? 0 : b.status === 'crisis' ? 0.55 + Math.sin(t * 7) * 0.3 : b.status === 'waiting' ? 0.45 + Math.sin(t * 3) * 0.15 : 0.22;
     }
     this.chart.update(dt, t);
     this.moveCamera(dt);
   }
 
-  private moveNurse(dt: number) {
-    const n = this.nurse, p = n.root.position;
-    if (!this.path.length) {
-      let d = this.faceAtEnd - n.root.rotation.y;
+  private moveWalker(w: Walker, dt: number) {
+    const n = w.nurse, p = n.root.position;
+    if (!w.path.length) {
+      let d = w.faceAtEnd - n.root.rotation.y;
       d = Math.atan2(Math.sin(d), Math.cos(d));
       n.root.rotation.y += d * Math.min(1, dt * 8);
       return;
     }
-    const want = this.running ? 'run' : 'walk';
+    const want = w.running ? 'run' : 'walk';
     if (n.mood !== want) n.setMood(want);
-    const target = this.path[0];
+    const target = w.path[0];
     const to = this.tmp.subVectors(target, p);
     const dist = to.length();
-    const step = (this.running ? 4.2 : 2.0) * dt;
+    // A bigger co-op unit is walked a little faster, so crossing it doesn't drag.
+    const speed = (w.running ? 4.2 : 2.0) * (this.bedX.length > 2 ? 1.35 : 1);
+    const step = speed * dt;
     if (dist <= step) {
       p.copy(target);
-      this.path.shift();
-      if (!this.path.length) {
+      w.path.shift();
+      if (!w.path.length) {
         n.setMood('idle');
-        const done = this.arrive;
-        this.arrive = null;
+        const done = w.arrive;
+        w.arrive = null;
         done?.();
       }
     } else {
@@ -342,7 +475,7 @@ export class WardScene implements SceneCtl {
   /** Where the camera wants to be for the current view. */
   private framing(): { target: THREE.Vector3; dir: THREE.Vector3; width: number; height: number } {
     const v = this.view;
-    if (v.kind === 'bed') return { target: new THREE.Vector3(BED_X[v.bed] + 0.1, 0.85, BED_Z - 0.35), dir: new THREE.Vector3(0.85, 0.9, 1.05), width: 3.3, height: 2.3 };
+    if (v.kind === 'bed') return { target: new THREE.Vector3((this.bedX[v.bed] ?? 0) + 0.1, 0.85, BED_Z - 0.35), dir: new THREE.Vector3(0.85, 0.9, 1.05), width: 3.3, height: 2.3 };
     if (v.kind === 'monitor' || v.kind === 'pump' || v.kind === 'station') {
       const obj = v.kind === 'station' ? this.stationObj : v.kind === 'monitor' ? this.bays[v.bed].monitorObj : this.bays[v.bed].pumpObj;
       const r = SCREENS[v.kind === 'station' ? 'workstation' : v.kind === 'monitor' ? 'monitor' : 'iv-pump'];
@@ -357,7 +490,7 @@ export class WardScene implements SceneCtl {
       return { target, dir: normal, width: w * room, height: (r.y1 - r.y0) * H * room };
     }
     // Overview: the whole unit if it fits, otherwise follow the nurse.
-    return { target: new THREE.Vector3(0, 0, -2.4), dir: new THREE.Vector3(0, 1.7, 1), width: 13.2, height: 8 };
+    return { target: new THREE.Vector3(0, 0, -2.4), dir: new THREE.Vector3(0, 1.7, 1), width: this.width + 0.2, height: 8 };
   }
 
   private moveCamera(dt: number) {

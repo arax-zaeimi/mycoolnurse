@@ -52,7 +52,38 @@ export const sfx = {
   win: () => [392, 523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.15, at: i * 0.1 })),
   lose: () => [392, 349, 311, 262].forEach((f, i) => tone(f, 0.3, { type: 'triangle', vol: 0.13, at: i * 0.16 })),
   tick: () => tone(1100, 0.035, { type: 'square', vol: 0.035 }),
+  // Co-op shifts
+  chat: () => { tone(880, 0.06, { type: 'triangle', vol: 0.08 }); tone(1320, 0.08, { type: 'triangle', vol: 0.07, at: 0.06 }); },
+  radio: () => { tone(1800, 0.05, { type: 'square', vol: 0.03 }); tone(1200, 0.06, { type: 'square', vol: 0.03, at: 0.07 }); },
+  help: () => [660, 880, 660].forEach((f, i) => tone(f, 0.14, { type: 'triangle', vol: 0.13, at: i * 0.16 })),
+  code: () => { for (let i = 0; i < 4; i++) { tone(1046, 0.2, { type: 'square', vol: 0.06, at: i * 0.42 }); tone(784, 0.2, { type: 'square', vol: 0.06, at: i * 0.42 + 0.21 }); } },
+  join: () => [523, 784].forEach((f, i) => tone(f, 0.16, { type: 'triangle', vol: 0.1, at: i * 0.1 })),
 };
+
+/**
+ * Plays a voice message (base64 audio) through the game's audio, which is already unlocked
+ * by the first tap (iOS won't autoplay an <audio> element). Falls back to an <audio> element.
+ */
+export async function playClip(b64: string, mime: string): Promise<void> {
+  const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  try {
+    const c = ac();
+    const buf = await c.decodeAudioData(bytes.buffer.slice(0) as ArrayBuffer);
+    const src = c.createBufferSource();
+    const g = c.createGain();
+    g.gain.value = 2.2; // the master is quiet for the synthesized sounds; voices need more
+    src.buffer = buf;
+    src.connect(g).connect(master!);
+    src.start();
+    await new Promise((r) => { src.onended = r; });
+  } catch {
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime || 'audio/mp4' }));
+    const a = new Audio(url);
+    await a.play().catch(() => {});
+    await new Promise((r) => { a.onended = r; a.onerror = r; });
+    URL.revokeObjectURL(url);
+  }
+}
 
 export function buzz(p: number | number[]) {
   if (!save.haptics) return;

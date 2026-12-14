@@ -5,6 +5,8 @@ import { getKeys, keyStatus } from '../keys.js';
 import { listModels } from '../ai/engine.js';
 import type { EngineChoice, Provider } from '../ai/types.js';
 import { gatherDocs, isOfficialUrl } from '../sources.js';
+import { metered } from '../budget.js';
+import { log } from '../obs.js';
 
 const DAY_MS = 86_400_000;
 
@@ -17,11 +19,21 @@ export const overview: Handler = async (_req, caller, { store }) => {
 export const saveSettings: Handler = async (req, caller, { store }) => {
   const patch = parse<Record<string, unknown>>(req);
   if (!patch) return err(400, 'bad_json');
-  const next = validateSettings(await getSettings(store), patch);
+  const cur = await getSettings(store);
+  const next = validateSettings(cur, patch);
   if (typeof next === 'string') return err(400, 'invalid', { detail: next });
   const saved = { ...next, updatedAt: new Date().toISOString(), updatedBy: caller!.username };
   await store.putSettings(saved);
   clearSettingsCache();
+  // The audit log: what changed, from what to what.
+  const changed: Record<string, { from: unknown; to: unknown }> = {};
+  for (const k of Object.keys(saved) as (keyof typeof saved)[]) {
+    if (k === 'updatedAt' || k === 'updatedBy') continue;
+    if (JSON.stringify(cur[k]) !== JSON.stringify(saved[k])) changed[k] = { from: cur[k], to: saved[k] };
+  }
+  if (Object.keys(changed).length) {
+    await log(store, { level: 'info', kind: 'audit', who: 'u:' + caller!.sub, msg: `${caller!.username} changed ${Object.keys(changed).join(', ')}`, data: changed });
+  }
   return ok(saved);
 };
 
@@ -52,8 +64,7 @@ export const compare: Handler = async (req, _caller, { store, answer }) => {
   const keys = await getKeys();
   const results = await Promise.all(engines.map(async (e) => {
     try {
-      const a = await answer(keys, e, docs, q);
-      await store.addUsage(day(), a.provider, a.model, a.usage.input, a.usage.output);
+      const a = await metered(store, s, { feature: 'admin', who: '', engine: e, admin: true }, (x) => answer(keys, x, docs, q));
       return { ...a, cost: costOf(s, a.model, a.usage.input, a.usage.output) };
     } catch (x) {
       return { provider: e.provider, model: e.model, error: (x as Error).message };
@@ -95,5 +106,7 @@ export const updateUser: Handler = async (req, caller, { store, users }, usernam
   if (typeof b.admin === 'boolean') await users.setAdmin(username, b.admin);
   if ((b.resetProgress || b.delete) && b.sub) await store.deleteProgress(b.sub);
   if (b.delete) await users.remove(username);
+  const what = Object.entries(b).filter(([k]) => k !== 'sub').map(([k, v]) => `${k}=${v}`).join(', ');
+  await log(store, { level: 'info', kind: 'audit', who: 'u:' + caller!.sub, msg: `${caller!.username} updated nurse ${username}: ${what}`, data: { username, sub: b.sub } });
   return ok({ done: true });
 };
