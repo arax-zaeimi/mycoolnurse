@@ -11,7 +11,7 @@ output "site_bucket" { value = aws_s3_bucket.site.bucket }
 output "distribution_id" { value = aws_cloudfront_distribution.site.id }
 output "api_function" { value = aws_lambda_function.api.function_name }
 output "deploy_role_arn" { value = aws_iam_role.deploy.arn }
-output "key_parameters" { value = [for p in aws_ssm_parameter.key : p.name] }
+output "key_parameters" { value = [for k in local.key_names : "/${var.name}/${k}"] }
 
 output "certificate_validation" {
   description = "Add this CNAME at the DNS host (DNS only, not proxied) so the certificate can be issued."

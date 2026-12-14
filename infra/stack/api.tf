@@ -44,7 +44,7 @@ resource "aws_iam_role_policy" "api" {
         Sid      = "AiKeys"
         Effect   = "Allow"
         Action   = "ssm:GetParameters"
-        Resource = [for p in aws_ssm_parameter.key : p.arn]
+        Resource = local.key_arns
       },
       {
         Sid    = "ManageNurses"
