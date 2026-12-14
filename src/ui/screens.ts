@@ -78,7 +78,7 @@ export function home() {
       <div class="home-actions">
         <div class="banner" data-banner hidden></div>
         <button class="btn big" data-a="shift"><span class="play">▶</span> Start Shift</button>
-        <button class="btn coop-btn" data-a="coop">👥 Co-op shift with friends</button>
+        <button class="link join-link" data-a="coop">🎟️ Have a shift code? Join a friend</button>
         <div class="row">
           <button class="btn violet" data-a="squad">💊 Med Squad <span class="count-pill">${metCount}/${MEDS.length}</span></button>
           <button class="btn sun" data-a="smash">⚡ Suffix Smash</button>
@@ -114,7 +114,7 @@ export function home() {
 
     actions(view, {
       shift: () => depts(),
-      // The co-op lobby and the 3D unit load on first use, keeping the first screen fast.
+      // The co-op screens and the 3D unit load on first use, keeping the first screen fast.
       coop: () => void import('./coop').then((m) => m.coop(home)),
       squad: () => squad(),
       smash: () => smash(),
@@ -190,7 +190,50 @@ export function depts(focus: Focus = 'clinical') {
       </div>
     </section>`);
     root.appendChild(view);
-    actions(view, { back: () => home(), dept: (t) => shift(t.dataset.id!, focus), focus: (t) => depts(t.dataset.f as Focus) });
+    // Clinical shifts can be played with friends: ask first. Pharmacology shifts are solo only.
+    actions(view, { back: () => home(), dept: (t) => (focus === 'clinical' ? startSheet(view, t.dataset.id!) : shift(t.dataset.id!, focus)), focus: (t) => depts(t.dataset.f as Focus) });
+  });
+}
+
+/** After picking a unit: play it solo, or invite nurses (a co-op room with you as charge nurse). */
+function startSheet(host: HTMLElement, deptId: string) {
+  const d = DEPT[deptId];
+  const ov = el(`
+  <div class="overlay open start-sheet">
+    <div class="card pop">
+      <div class="intro-badge" style="--c:${d.color}">${d.emoji}</div>
+      <h2>${esc(d.name)} shift</h2>
+      <p class="lead">Play it solo, or invite nurses to cover the unit with you: more beds, and teammates to call when things go wrong.</p>
+      <button class="btn big teal" data-a="solo">▶ Start shift</button>
+      <button class="btn coop-btn" data-a="invite">👥 Invite nurses</button>
+      <p class="coop-err" data-err hidden></p>
+      <button class="link" data-a="close">Not now</button>
+    </div>
+  </div>`);
+  host.appendChild(ov);
+  const close = () => ov.remove();
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  let busy = false;
+  actions(ov, {
+    solo: () => shift(deptId, 'clinical'),
+    close,
+    signin: () => signIn(),
+    invite: async (t) => {
+      if (busy) return;
+      busy = true;
+      t.classList.add('busy');
+      const m = await import('./coop');
+      const b = await m.hostShift(deptId, home);
+      busy = false;
+      t.classList.remove('busy');
+      if (!b) return;
+      sfx.wrong();
+      const err = $(ov, '[data-err]');
+      err.textContent = b.msg;
+      err.hidden = false;
+      // Signing in reloads the page; the nurse picks the unit again afterwards.
+      if (b.signIn) t.outerHTML = '<button class="btn violet" data-a="signin">Sign in or create account</button>';
+    },
   });
 }
 

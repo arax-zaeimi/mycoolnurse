@@ -57,7 +57,7 @@ Nurses pick a starting point the first time (student to expert); Settings → *C
 
 ## Co-op shifts
 
-Up to six nurses cover one unit together (Home → *Co-op shift with friends*; sign-in required). One starts a shift, picks the unit and shares the code or the invite link (`…/#join=CODE`); friends join, pick a scrub colour, and the charge nurse starts the shift.
+Up to six nurses cover one unit together (sign-in required). One taps *Start Shift*, picks the unit, then *Invite nurses* and shares the code or the invite link (`…/#join=CODE`); friends open the link or tap *Have a shift code? Join a friend* on Home, pick a scrub colour, and the charge nurse starts the shift.
 
 - **The unit grows with the team**: two beds per nurse, up to eight. Each nurse is drawn in their own scrub colour with an initials badge, and walks where they go.
 - **The charge nurse's app runs the unit**: pace, admissions and surprises (the AI shift director), relayed to everyone. If the charge nurse leaves or goes quiet for 45 s, the server hands the role to a teammate.
