@@ -1,10 +1,12 @@
 // "Ask Nova": a bottom sheet where a nurse asks a question about the lesson or drug on screen.
-// Nova (on the server) answers only from the official pages passed here, and shows its quotes.
+// The answer is an illustrated guide (guide.ts). The first time, making it takes about a minute:
+// until then Nova gives a short answer from the official pages passed here, with its quotes.
 import { el, $ } from './dom';
 import { sfx, buzz } from '../core/fx';
 import { esc } from './html';
 import { askTutor, tutorOn, TutorError, type TutorAnswer } from '../net/tutor';
 import { openFlag, flagButtonHTML } from './flag';
+import { showGuide } from './guide';
 
 export interface NovaContext { title: string; urls?: string[]; drug?: string; suggestions?: string[] }
 
@@ -42,8 +44,8 @@ export async function askNova(ctx: NovaContext) {
     <div class="nova-panel">
       <div class="nova-grab"></div>
       <header class="nova-h"><span class="nova-orb"><i></i><i></i><i></i></span><span><b>Ask Nova</b><small>${esc(ctx.title)}</small></span><button class="icon-btn" data-x aria-label="Close">✕</button></header>
-      <div class="nova-body scroll">
-        ${on ? `<p class="nova-lead">I answer only from official pages${ctx.drug ? ', including the FDA label' : ''}, and show you the exact lines I used.</p>
+      <div class="nova-body g-scroll scroll">
+        ${on ? `<p class="nova-lead">Ask me anything. I'll show you with pictures, diagrams, charts and steps, only from official sources${ctx.drug ? ', including the FDA label' : ''}, and with the exact lines I used.</p>
         <div class="nova-sugs">${(ctx.suggestions || []).map((s) => `<button class="chip" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>
         <div data-out></div>`
         : `<div class="empty"><b>Nova isn't switched on yet</b><small>The AI tutor runs on the MyCoolNurse server, which keeps the AI keys private. It will switch on once the server is live.</small></div>`}
@@ -64,22 +66,30 @@ export async function askNova(ctx: NovaContext) {
     q = q.trim();
     if (busy || q.length < 3) return;
     busy = true; sfx.pop();
-    out.innerHTML = `<div class="nova-q">${esc(q)}</div><div class="nova-think"><i></i><i></i><i></i><span>Reading the official pages…</span></div>`;
+    out.innerHTML = `<div class="nova-q">${esc(q)}</div><div data-guide></div><div data-quick></div>`;
     $(sheet, '.nova-sugs').hidden = true;
+    const quick = $(out, '[data-quick]');
+    const ok = await showGuide($(out, '[data-guide]'), { kind: 'ask', q, title: ctx.title, urls: ctx.urls, drug: ctx.drug }, { flagHost: sheet, onWait: () => void quickAnswer(q, quick) });
+    // The short answer stays only if there is no guide to read instead.
+    if (ok) { quick.remove(); sfx.star(); buzz(10); }
+    busy = false;
+    input.value = '';
+  };
+  async function quickAnswer(q: string, box: HTMLElement) {
+    box.innerHTML = '<div class="nova-think"><i></i><i></i><i></i><span>A short answer first…</span></div>';
     try {
       const a = await askTutor({ q, urls: ctx.urls, drug: ctx.drug });
-      out.innerHTML = `<div class="nova-q">${esc(q)}</div>${answerHTML(a)}${flagButtonHTML('Report this answer')}`;
-      $(out, '[data-a="flag"]').addEventListener('click', () => openFlag(sheet, {
+      box.innerHTML = `<h5>In short, while you wait</h5>${answerHTML(a)}${flagButtonHTML('Report this answer')}`;
+      $(box, '[data-a="flag"]').addEventListener('click', () => openFlag(sheet, {
         kind: 'tutor', ref: ctx.drug || ctx.title, title: `Nova on ${ctx.title}: ${q.slice(0, 140)}`,
         snapshot: { q, answer: a.parts.map((p) => p.text).join(''), sources: a.sources.map((s) => s.url) },
       }));
-      sfx.star(); buzz(10);
     } catch (e) {
+      // The guide is still being made and says itself if it fails; a missing short answer needs no alarm.
       const code = e instanceof TutorError ? e.code : 'network';
-      out.innerHTML = `<div class="nova-q">${esc(q)}</div><div class="callout info"><b>Hmm</b><p>${esc(ERR[code] || 'Something went wrong. Try again.')}</p></div>`;
-      sfx.wrong();
-    } finally { busy = false; input.value = ''; }
-  };
+      box.innerHTML = ERR[code] && code !== 'no_sources' ? `<p class="nova-note">${esc(ERR[code])}</p>` : '';
+    }
+  }
   $(sheet, 'form').addEventListener('submit', (ev) => { ev.preventDefault(); input.blur(); ask(input.value); });
   sheet.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.s!)));
   out.addEventListener('click', (ev) => {

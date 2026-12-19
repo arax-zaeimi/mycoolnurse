@@ -27,6 +27,9 @@ import { QuestionCard, feedbackHTML, KIND_ICON } from './caseQuestion';
 import { chooseStart } from './sim';
 import { guardExit } from './exitGuard';
 import { openFlag, flagButtonHTML } from './flag';
+import { stageStrip } from './ecg';
+import { wireVisuals, trendsHTML } from './visuals';
+import { openGuide } from './guide';
 import { CoopHud } from './coopHud';
 import { shareInvite } from './invite';
 import { sideMode, onLayout } from './layout';
@@ -877,7 +880,8 @@ export function runWard(root: HTMLElement, o: WardOpts) {
         ? `<div class="speech"><span>${esc(p.name.split(' ')[0])}</span><p>“${esc(s.patientSays)}”</p></div>`
         : `<p class="narr">${esc(p.name.split(' ')[0])} can't answer you right now.</p>`;
     } else if (tab === 'monitor') {
-      tb.innerHTML = s.vitals.length ? `<div class="vgrid">${s.vitals.map((v) => `<div class="vt f-${v.flag}"><small>${esc(v.label)}</small><b>${esc(v.value)}</b></div>`).join('')}</div>` : '<p class="narr">No new readings on the monitor.</p>';
+      const strip = stageStrip(s.data, s.vitals), trends = trendsHTML(k.history);
+      tb.innerHTML = s.vitals.length ? `${strip}<div class="vgrid">${s.vitals.map((v) => `<div class="vt f-${v.flag}"><small>${esc(v.label)}</small><b>${esc(v.value)}</b></div>`).join('')}</div>${trends}` : strip || '<p class="narr">No new readings on the monitor.</p>';
     } else if (tab === 'pump') {
       const pr = pumpReadings(s.data);
       tb.innerHTML = pr.length ? `<div class="dlist">${rows(pr)}</div>` : '<p class="narr">Nothing is infusing right now.</p>';
@@ -909,6 +913,7 @@ export function runWard(root: HTMLElement, o: WardOpts) {
         ${d.strengths.length ? `<div class="dsec good"><small>💪 ${coop ? 'The team' : 'You'} did well</small><ul>${li(d.strengths)}</ul></div>` : ''}
         ${d.gaps.length ? `<div class="dsec gap"><small>🎯 To sharpen</small><ul>${li(d.gaps)}</ul></div>` : ''}
         ${d.pearls.length ? `<div class="dsec pearl"><small>💎 Clinical pearls</small><ul>${li(d.pearls)}</ul></div>` : ''}
+        ${k.history.length > 1 ? `<div class="teach"><small>📈 The patient's trends</small>${trendsHTML(k.history)}</div>` : ''}
         <p class="disclaimer">AI-written case for learning. Real patients: follow your orders, the product monograph, your regulator's standards and your hospital's policies.</p>
         ${flagButtonHTML('Something wrong in this debrief?')}
         <button class="btn big teal wide" data-a="discharge" data-bed="${k.bed}">Discharge & free the bed ›</button>
@@ -939,7 +944,7 @@ export function runWard(root: HTMLElement, o: WardOpts) {
       <div class="chart-sec"><small>🧪 Results, orders, MAR & notes</small>
         ${entries.length ? `<div class="dlist">${entries.map((d) => `<div class="drow f-${d.flag}"><span class="dk">${KIND_ICON[d.kind || ''] || '•'}</span><b>${esc(d.label)}</b><span class="dv">${esc(d.value)}</span><em class="dt">${esc(d.time)}</em></div>`).join('')}</div>` : '<p class="narr">Nothing charted yet.</p>'}
       </div>
-      ${vitalsLog.length ? `<div class="chart-sec"><small>📈 Vital signs flowsheet</small>${vitalsLog.map((h) => `<div class="flow"><em>${esc(h.time)}</em>${h.rows.map((v) => `<span class="f-${v.flag}">${esc(v.label)} <b>${esc(v.value)}</b></span>`).join('')}</div>`).join('')}</div>` : ''}
+      ${vitalsLog.length ? `<div class="chart-sec"><small>📈 Vital signs flowsheet</small>${trendsHTML(k.history)}${vitalsLog.map((h) => `<div class="flow"><em>${esc(h.time)}</em>${h.rows.map((v) => `<span class="f-${v.flag}">${esc(v.label)} <b>${esc(v.value)}</b></span>`).join('')}</div>`).join('')}</div>` : ''}
       <button class="btn violet wide" data-a="unit">‹ Back to the unit</button>`;
   }
 
@@ -952,6 +957,7 @@ export function runWard(root: HTMLElement, o: WardOpts) {
   }
 
   // ── Input ──
+  wireVisuals(view);
 
   function picked(p: Pick) {
     if (fatal) return;
@@ -991,6 +997,7 @@ export function runWard(root: HTMLElement, o: WardOpts) {
     },
     retryall: () => { fatal = ''; for (let i = 0; i < BEDS; i++) { cases[i] = null; scene.setPatient(i, false); } lastAdmit = -999; render(); },
     flag: () => { const f = flagTarget(); if (f) openFlag(view, f); },
+    guide: () => { const k = where.kind === 'bed' ? cases[where.bed] : null; if (k?.c) openGuide({ kind: 'case', simId: k.c.id, turn: k.n - 1 }, k.c.title); },
     hand: (b) => void hud?.callHelp('hand', Number(b.dataset.bed)),
     code: (b) => void hud?.callHelp('code', Number(b.dataset.bed)),
     cover: () => void hud?.callHelp('cover', 0),

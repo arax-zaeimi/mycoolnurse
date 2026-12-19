@@ -5,6 +5,8 @@ import { esc } from '../src/ui/html';
 import { save, levelInfo, bestOf, recordBest, type SaveData } from '../src/core/store';
 import { merge } from '../src/net/sync';
 import { searchIndex, searchCatalog, norm } from '../src/library/search';
+import { rhythmIn, ecgPath, RHYTHMS } from '../src/ui/ecg';
+import { rangeChart, embedUrl } from '../src/ui/visuals';
 import type { IndexDrug, CatDrug } from '../src/library/data';
 
 test('esc makes any text safe inside HTML', () => {
@@ -71,4 +73,37 @@ test('catalogue search skips drugs that already have an in-depth page', () => {
   ];
   assert.deepEqual(searchCatalog(cat, 'lioresal', new Set()).map((d) => d.n), ['Baclofen']);
   assert.equal(searchCatalog(cat, 'metoprolol', new Set(['metoprolol'])).length, 0);
+});
+
+test('a rhythm strip is only drawn when the chart names exactly one rhythm', () => {
+  const same: [string, string | null][] = [
+    ['Sinus tachycardia', 'sinus_tachy'], ['Atrial fibrillation, rate 130', 'afib'], ['Supraventricular tachycardia', 'svt'], ['Monomorphic VT with a pulse', 'vt'],
+    ['Normal sinus rhythm with occasional PVCs', 'pvc'], ['Sinus rhythm, ST elevation in II, III, aVF', 'st_elevation'], ['Third-degree AV block', 'av3'],
+    ['Second-degree AV block, Mobitz II', 'mobitz2'], ['Mobitz I (Wenckebach)', 'mobitz1'], ['Sinus rhythm with first-degree AV block', 'av1'],
+    // Anything uncertain, negated or with a second finding the drawing would not show:
+    ['Sinus tachycardia, occasional PVCs', null], ['Sinus rhythm, no ST elevation', null], ['VT or SVT with aberrancy', null], ['AF converted to sinus rhythm', null],
+    ['Ventricular paced', null], ['Sinus rhythm, prolonged QT', null], ['Sinus rhythm with left bundle branch block', null], ['? atrial flutter', null], ['Telemetry on', null],
+  ];
+  for (const [text, id] of same) assert.equal(rhythmIn(text), id, text);
+});
+
+test('every rhythm draws a strip that stays on the paper', () => {
+  for (const id of Object.keys(RHYTHMS)) {
+    const ys = [...ecgPath(id).matchAll(/ (-?[\d.]+)/g)].map((m) => Number(m[1]));
+    assert.ok(ys.length > 900 && ys.every((y) => y > 0 && y < 40), id);
+  }
+});
+
+test('range charts share one scale from zero, and say so when they switch to a log scale', () => {
+  const html = rangeChart([{ label: 'A', text: '', low: 5, high: 10 }, { label: 'B', text: '', low: 20, high: 20 }], 'mg');
+  assert.match(html, /left:25\.0%;width:25\.0%/);
+  assert.match(html, /left:0\.0%;width:100\.0%/);
+  assert.doesNotMatch(html, /log scale/);
+  assert.match(rangeChart([{ label: 'A', text: '', low: 0.01, high: 0.1 }, { label: 'B', text: '', low: 100, high: 100 }], 'mg'), /log scale/);
+});
+
+test('videos only play inside the app from the known hosts', () => {
+  assert.equal(embedUrl('https://www.youtube.com/watch?v=96KT3tK045U'), 'https://www.youtube-nocookie.com/embed/96KT3tK045U');
+  assert.equal(embedUrl('https://barabus.tru.ca/nursing/x.html'), 'https://barabus.tru.ca/nursing/x.html');
+  assert.equal(embedUrl('https://evil.example/x.html'), null);
 });

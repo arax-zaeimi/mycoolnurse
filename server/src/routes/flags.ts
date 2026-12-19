@@ -12,8 +12,12 @@ import { randomUUID } from 'node:crypto';
 import { ok, err, parse, day, type Handler } from '../http.js';
 import { getSettings } from '../settings.js';
 import { log } from '../obs.js';
+import { dropCase } from './sim.js';
+import { dropLesson } from './learn.js';
 
 export const REASONS = ['wrong', 'unsafe', 'unclear', 'outdated', 'typo', 'other'] as const;
+/** Reports that take saved AI content out of use at once; a clinician looks at it later. */
+const RETIRES = ['wrong', 'unsafe', 'outdated'];
 export const KINDS = ['question', 'stage', 'debrief', 'drug', 'lesson', 'tutor', 'standards', 'other'] as const;
 export const STATUSES = ['new', 'reviewing', 'confirmed', 'fixed', 'rejected'] as const;
 type Status = (typeof STATUSES)[number];
@@ -50,8 +54,11 @@ export const create: Handler = async (req, caller, deps) => {
       const t = Number.isInteger(b.turn) ? Number(b.turn) : sim.turns.length - 1;
       const turn = sim.turns[Math.max(0, Math.min(sim.turns.length - 1, t))];
       caseCopy = { unit: sim.unit, level: sim.level, plan: sim.plan, turn, turnIndex: t };
+      if (RETIRES.includes(reason)) await dropCase(deps, simId, t);
     }
   }
+  const guide = str(b.ref, 200).match(/^guide:(\w+)$/)?.[1];
+  if (guide && RETIRES.includes(reason)) caseCopy = { guide: await dropLesson(deps, guide) };
   const at = new Date().toISOString();
   const id = `${at}#${randomUUID().slice(0, 8)}`;
   const snap = b.snapshot && JSON.stringify(b.snapshot).length < 20_000 ? b.snapshot : undefined;

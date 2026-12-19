@@ -18,6 +18,9 @@ import { QuestionCard, feedbackHTML, quotesHTML, KIND_ICON } from './caseQuestio
 import { openFlag, flagButtonHTML } from './flag';
 import { guardExit } from './exitGuard';
 import { sideMode, onLayout } from './layout';
+import { stageStrip } from './ecg';
+import { wireVisuals, trendsHTML } from './visuals';
+import { openGuide } from './guide';
 
 export interface SimOpts {
   dept: Dept;
@@ -73,6 +76,7 @@ export function runSim(root: HTMLElement, o: SimOpts) {
   let c: SimCase | null = null;
   let stage: SimStage | null = null;
   let n = 0;
+  let history: { time: string; rows: SimRow[] }[] = []; // vital signs per stage, for the trends
   let card: QuestionCard | null = null;
   let pending: Promise<SimNext> | null = null; // the next stage, fetched while the nurse reads the feedback
 
@@ -105,7 +109,7 @@ export function runSim(root: HTMLElement, o: SimOpts) {
 
   // ── A new patient ──
   async function newCase() {
-    c = null; stage = null; n = 0; pending = null;
+    c = null; stage = null; n = 0; pending = null; history = [];
     scene.setStatus(BED, 'crisis');
     sfx.alarm();
     loading('A new patient is arriving…');
@@ -144,6 +148,7 @@ export function runSim(root: HTMLElement, o: SimOpts) {
       pending = null;
       n = r.n;
       stage = r.stage;
+      if (!r.done) history.push({ time: stage.time, rows: stage.vitals });
       if (r.done) return debrief(r);
       drawStage();
     } catch (e) { pending = null; failed(e, showNext); }
@@ -168,7 +173,9 @@ export function runSim(root: HTMLElement, o: SimOpts) {
       ${stageHead(s)}
       <p class="narr">${esc(s.narrative)}</p>
       ${s.vitals.length ? `<div class="vgrid">${s.vitals.map((v) => `<div class="vt f-${v.flag}"><small>${esc(v.label)}</small><b>${esc(v.value)}</b></div>`).join('')}</div>` : ''}
+      ${stageStrip(s.data, s.vitals)}
       ${s.data.length ? `<div class="dlist">${rows(s.data)}</div>` : ''}
+      ${history.length > 1 ? `<details class="pt-mini"><summary>📈 Trends so far</summary>${trendsHTML(history)}</details>` : ''}
       <details class="pt-mini"><summary>📋 ${esc(c!.patient.name)}: chart & handover</summary><p>${esc(c!.patient.background)}</p><p><b>Allergies:</b> ${esc(c!.patient.allergies)} · ${esc(c!.patient.codeStatus)} · ${c!.patient.weightKg} kg</p><p>${esc(c!.handover)}</p></details>
 `;
     card?.stop();
@@ -244,6 +251,7 @@ export function runSim(root: HTMLElement, o: SimOpts) {
         ${d.strengths.length ? `<div class="dsec good"><small>💪 You did well</small><ul>${li(d.strengths)}</ul></div>` : ''}
         ${d.gaps.length ? `<div class="dsec gap"><small>🎯 To sharpen</small><ul>${li(d.gaps)}</ul></div>` : ''}
         ${d.pearls.length ? `<div class="dsec pearl"><small>💎 Clinical pearls</small><ul>${li(d.pearls)}</ul></div>` : ''}
+        ${history.length > 1 ? `<div class="teach"><small>📈 The patient's trends</small>${trendsHTML(history)}</div>` : ''}
         ${r.evidence?.length ? quotesHTML(r.evidence) : ''}
         ${sum.sources.length ? `<div class="srcs list"><small>Official sources used in this case</small>${sum.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener"><span>${esc(s.title)} ↗</span></a>`).join('')}</div>` : ''}
         ${flagButtonHTML('Something wrong in this debrief?')}
@@ -262,12 +270,14 @@ export function runSim(root: HTMLElement, o: SimOpts) {
   }
 
   // ── Input ──
+  wireVisuals(view);
   actions(view, {
     exit: () => guard.ask(),
     retry: () => retryFn(),
     take: () => showNext(),
     continue: () => showNext(),
     again: () => newCase(),
+    guide: () => { if (c && stage) openGuide({ kind: 'case', simId: c.id, turn: Math.max(0, n - 1) }, c.title); },
     flag: () => {
       if (!c || !stage) return;
       const q = stage.question;

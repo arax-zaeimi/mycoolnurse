@@ -6,7 +6,7 @@
 //   GET  /admin/health             the dashboard's front page
 //   GET  /admin/metrics?days=      requests, errors and time per route per hour
 //   GET  /admin/logs?date=&level=&kind=&q=&who=&after=
-//   GET  /admin/spend?days=        AI spend per day, per feature and per nurse
+//   GET  /admin/spend?days=        AI spend per day, per feature and per nurse, and what reuse saved
 //   GET  /admin/moderation         strikes, bans and nurses' reports
 //   POST /admin/moderation/:sub    clear | ban | unban | unmute
 //   POST /admin/reports/:id        close a nurse's report
@@ -16,6 +16,7 @@ import { ok, err, parse, day, type Handler } from '../http.js';
 import { getSettings, FEATURES } from '../settings.js';
 import { keyStatus } from '../keys.js';
 import { log, readLogs, readMetrics } from '../obs.js';
+import { readSaved } from '../cache.js';
 import { readSpend, monthSpend, pastWarning } from '../budget.js';
 import { modRecord, updateRecord, standing, tryText, type ModRecord } from '../moderation.js';
 
@@ -135,7 +136,8 @@ export const spend: Handler = async (req, _caller, deps) => {
   const rows = await readSpend(deps.store, dates(days));
   // The top spenders today, with their names where we know them.
   const top = rows.filter((r) => r.date === day() && r.key.startsWith('u:')).sort((a, b) => b.usd - a.usd).slice(0, 25);
-  return ok({ rows: rows.filter((r) => !r.key.startsWith('u:')), top, month: await monthSpend(deps.store) });
+  const [month, saved] = await Promise.all([monthSpend(deps.store), readSaved(deps.store, dates(days))]);
+  return ok({ rows: rows.filter((r) => !r.key.startsWith('u:')), top, month, saved });
 };
 
 export const moderation: Handler = async (_req, _caller, deps) => {

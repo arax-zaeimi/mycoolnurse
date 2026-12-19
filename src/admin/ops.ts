@@ -88,7 +88,7 @@ export const overview: View = async (v) => {
 
 // ── Budget & spend ─────────────────────────────────────────────────────
 export const budget: View = async (v) => {
-  const [s, sp] = await Promise.all([settingsNow(), api<{ rows: SpendRow[]; top: SpendRow[]; month: number }>('/admin/spend?days=30')]);
+  const [s, sp] = await Promise.all([settingsNow(), api<{ rows: SpendRow[]; top: SpendRow[]; month: number; saved: { date: string; kind: string; n: number; usd: number }[] }>('/admin/spend?days=30')]);
   const days = lastDays(30);
   const at = (d: string, k: string) => sp.rows.find((r) => r.date === d && r.key === k);
   const today = day();
@@ -108,6 +108,7 @@ export const budget: View = async (v) => {
       <div class="tile"><small>This month</small><b>${money(sp.month)}</b><span class="muted small">projected ${money(projected)}</span></div>
       <div class="tile"><small>7-day average</small><b>${money(last7)}<em>/day</em></b></div>
       <div class="tile"><small>Avg cost per call</small><b>${money(totalCalls ? totalUsd / totalCalls : 0)}</b><span class="muted small">${num(totalCalls)} calls in 30 d</span></div>
+      <div class="tile"><small>Saved by reuse (30 d)</small><b>${money(sp.saved.reduce((a, r) => a + r.usd, 0))}</b><span class="muted small">${num(sp.saved.filter((r) => r.kind === 'guide').reduce((a, r) => a + r.n, 0))} guides, ${num(sp.saved.filter((r) => r.kind === 'case').reduce((a, r) => a + r.n, 0))} case steps reused</span></div>
       <div class="tile"><small>Failed calls (30 d)</small><b>${num(fails)}</b><span class="muted small">${totalCalls ? pct(fails / totalCalls) : '—'}</span></div>
     </div>
     <div class="grid-2col">
@@ -170,11 +171,12 @@ export const app: View = async (v) => {
     <header class="ph"><h1>App &amp; features</h1><p>Switch features on and off for everyone, post a notice on the home screen, and set limits for co-op shifts and the log. Changes reach the app within 30 seconds.</p></header>
     <div class="card"><h3>Features</h3><div class="switches" id="sw">
       ${switchRow('maintenance', s.maintenance, '🛠️ Maintenance mode', 'Nurses see a notice; AI features and co-op pause. Admins still get through.', true)}
-      ${switchRow('tutorEnabled', s.tutorEnabled, '💬 Ask Nova', 'The AI tutor in lessons and the library')}
+      ${switchRow('tutorEnabled', s.tutorEnabled, '💬 Ask Nova', 'The AI tutor and its illustrated guides')}
       ${switchRow('simEnabled', s.simEnabled, '🩺 Live cases', 'AI-written patients in shifts')}
       ${switchRow('coopEnabled', s.coopEnabled, '👥 Co-op shifts', 'Starting and joining shifts with friends')}
       ${switchRow('chatEnabled', s.chatEnabled, '💭 Team chat', 'Typed messages in co-op (one-tap phrases stay on)')}
       ${switchRow('voiceEnabled', s.voiceEnabled, '🎙️ Voice messages', 'Walkie-talkie clips. They aren\'t AI-checked: teammates can report them.')}
+      ${switchRow('contentCache', s.contentCache, '♻️ Reuse AI content', 'Guides and cases already made are shown again instead of paid for again. A nurse never gets the same case twice. Reports of wrong content remove it at once.')}
       ${switchRow('flagsEnabled', s.flagsEnabled, '⚑ Content reports', '"Report a problem" buttons')}
     </div></div>
     <form class="card form" id="f">
@@ -185,6 +187,8 @@ export const app: View = async (v) => {
         <label>Nurses per shift<input name="maxRoomSize" type="number" min="2" max="6" value="${s.maxRoomSize}" /><small class="muted">2 to 6. Each nurse opens two beds (up to 8).</small></label>
         <label>Shifts running at once<input name="maxRooms" type="number" min="1" max="500" value="${s.maxRooms}" /><small class="muted">Caps the AI load from co-op.</small></label>
       </div>
+      <h3>Saved AI content</h3>
+      <div class="grid3"><label>Keep guides and cases for (days)<input name="cacheDays" type="number" min="1" max="365" value="${s.cacheDays}" /><small class="muted">Then they are made again from the current official documents.</small></label></div>
       <h3>Logging</h3>
       <div class="grid3">
         <label>Keep the log for (days)<input name="logRetentionDays" type="number" min="1" max="365" value="${s.logRetentionDays}" /></label>
@@ -199,7 +203,7 @@ export const app: View = async (v) => {
     const d = new FormData(f);
     await saveSettings({
       announcement: String(d.get('announcement') || '').trim(), maxRoomSize: Number(d.get('maxRoomSize')), maxRooms: Number(d.get('maxRooms')),
-      logRetentionDays: Number(d.get('logRetentionDays')), logRequests: d.get('logRequests') as Settings['logRequests'],
+      cacheDays: Number(d.get('cacheDays')), logRetentionDays: Number(d.get('logRetentionDays')), logRequests: d.get('logRequests') as Settings['logRequests'],
     });
   };
 };

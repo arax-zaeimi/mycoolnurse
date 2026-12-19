@@ -7,7 +7,7 @@ import { FakeUsers } from '../src/users.js';
 import { clearSettingsCache } from '../src/settings.js';
 import { mockAnswer, mockJson } from '../src/ai/mock.js';
 import { completeJson } from '../src/ai/json.js';
-import { runJob } from '../src/routes/sim.js';
+import { runBackground } from '../src/jobs.js';
 import { adapt, trendOf, paceOf } from '../src/sim/levels.js';
 import { cleanStage, cleanShift, gradeFixed, shuffleQuestion, verifyCites, type Question } from '../src/sim/schema.js';
 
@@ -19,7 +19,7 @@ globalThis.fetch = (async () => new Response('nope', { status: 404 })) as typeof
 
 let deps: Deps;
 // Background jobs run straight away here (in AWS they run in a second invocation).
-beforeEach(() => { deps = { store: new MemoryStore(), users: new FakeUsers(), answer: mockAnswer, json: mockJson, defer: (id) => runJob(deps, id) }; clearSettingsCache(); });
+beforeEach(() => { deps = { store: new MemoryStore(), users: new FakeUsers(), answer: mockAnswer, json: mockJson, defer: (id) => runBackground(deps, id) }; clearSettingsCache(); });
 const call = (path: string, body: unknown, auth?: string, ip = '1.1.1.1') => route({
   method: 'POST', path, query: {}, headers: auth ? { authorization: auth } : {}, body: JSON.stringify(body), ip,
 } as Req, deps);
@@ -48,7 +48,7 @@ test('trend: two quick right answers escalate the case, a wrong one eases it', (
   assert.equal(trendOf([{ score: 1, pace: 'slow' }]), 'hold');
 });
 
-const q = (over: Partial<Question>): Question => ({ type: 'single', prompt: 'p', ncjmm: 'Take action', options: ['a', 'b', 'c', 'd'].map((text) => ({ text, why: '' })), correct: [1], calc: null, rubric: '', teaching: '', evidence: [], expected_seconds: 60, ...over });
+const q = (over: Partial<Question>): Question => ({ type: 'single', prompt: 'p', ncjmm: 'Take action', options: ['a', 'b', 'c', 'd'].map((text) => ({ text, why: '' })), correct: [1], calc: null, rubric: '', teaching: '', how: [], pictures: [], evidence: [], expected_seconds: 60, ...over });
 
 test('grading: select-all uses +/- scoring, ordering gives partial credit, calculations allow the tolerance', () => {
   assert.equal(gradeFixed(q({}), { choice: 1 }), 1);
@@ -169,7 +169,7 @@ test('a slow AI job: the app gets "pending" until it is done, then the result on
   let release!: () => void;
   const gate = new Promise<void>((r) => { release = r; });
   let job: Promise<void> = Promise.resolve();
-  deps.defer = async (id) => { job = gate.then(() => runJob(deps, id)); };
+  deps.defer = async (id) => { job = gate.then(() => runBackground(deps, id)); };
   const s = (await call('/sim/start', { unit: 'icu', device: 'd1' })).body as Body;
   assert.equal(s.pending, true);
   assert.equal(((await call('/sim/poll', { id: s.id, device: 'd1' })).body as Body).pending, true);

@@ -1,6 +1,8 @@
 // Official sources the tutor may read. The server fetches them itself, so the app
 // can't make it read anything else, and admins can only cite pages from these sites.
 
+import { pageByUrl, pageDoc } from './learn/atlas.js';
+
 export const SOURCE_HOSTS = [
   'nih.gov', 'cdc.gov', 'medlineplus.gov', 'fda.gov', 'canada.ca', 'ncsbn.org', 'who.int',
   'caccn.ca', 'heartandstroke.ca', 'ismpcanada.ca', 'ismp-canada.org', 'cna-aiic.ca',
@@ -23,17 +25,19 @@ export interface Doc { title: string; url: string; text: string }
 const MAX_PAGE = 24000;
 
 // Pages and labels change rarely, so each server keeps recent ones for a few hours.
+// "Not found" is kept for minutes only: the site may just have been slow.
 const CACHE_MS = 6 * 3600_000;
+const MISS_MS = 5 * 60_000;
 const CACHE_MAX = 300;
-const cache = new Map<string, { at: number; doc: Doc | null }>();
+const cache = new Map<string, { at: number; value: unknown }>();
 
-async function cached(key: string, load: () => Promise<Doc | null>): Promise<Doc | null> {
+async function cached<T>(key: string, load: () => Promise<T | null>): Promise<T | null> {
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.doc;
-  const doc = await load().catch(() => null);
+  if (hit && Date.now() - hit.at < (hit.value === null ? MISS_MS : CACHE_MS)) return hit.value as T | null;
+  const value = await load().catch(() => null);
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!); // drop the oldest
-  cache.set(key, { at: Date.now(), doc });
-  return doc;
+  cache.set(key, { at: Date.now(), value });
+  return value;
 }
 
 // The time limit covers reading the body too, so a slow site cannot stall an answer
@@ -71,6 +75,12 @@ export function htmlToText(html: string): string {
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').replace(/^\s*-?\s*$/gm, '').replace(/\n+/g, '\n').trim();
 }
 
+/** An official page: a BCcampus textbook page from the app's own copy, anything else from its site. */
+export const readPage = (url: string): Promise<Doc | null> => {
+  const own = pageByUrl(url);
+  return own ? Promise.resolve(pageDoc(own.id)) : fetchPage(url);
+};
+
 export function fetchPage(url: string): Promise<Doc | null> {
   if (!isOfficialUrl(url)) return Promise.resolve(null);
   return cached('page:' + url, async () => {
@@ -87,37 +97,92 @@ export function fetchPage(url: string): Promise<Doc | null> {
   });
 }
 
+// The parts of a label the AI reads, the ones a nurse acts on first.
 const LABEL_SECTIONS: [string, string][] = [
   ['boxed_warning', 'Boxed warning'], ['indications_and_usage', 'Indications and usage'], ['dosage_and_administration', 'Dosage and administration'],
-  ['contraindications', 'Contraindications'], ['warnings_and_cautions', 'Warnings and precautions'], ['warnings', 'Warnings'],
+  ['contraindications', 'Contraindications'], ['warnings_and_cautions', 'Warnings and precautions'], ['warnings', 'Warnings'], ['precautions', 'Precautions'],
   ['adverse_reactions', 'Adverse reactions'], ['drug_interactions', 'Drug interactions'], ['use_in_specific_populations', 'Use in specific populations'], ['overdosage', 'Overdosage'],
+  ['clinical_pharmacology', 'Clinical pharmacology'], ['mechanism_of_action', 'Mechanism of action'], ['pharmacodynamics', 'Pharmacodynamics'], ['pharmacokinetics', 'Pharmacokinetics'],
+  ['dosage_forms_and_strengths', 'Dosage forms and strengths'], ['how_supplied', 'How supplied'], ['storage_and_handling', 'Storage and handling'], ['information_for_patients', 'Information for patients'],
 ];
+const SECTION_CHARS = 18000;
 
-/** The FDA label for a generic name, from openFDA (public domain). */
-export function fetchLabel(name: string): Promise<Doc | null> {
+export interface Label extends Doc { setId: string; routes: string[] }
+interface FdaLabel { set_id?: string; effective_time?: string; openfda?: { generic_name?: string[]; route?: string[]; product_type?: string[] }; [section: string]: unknown }
+
+const ingredients = (r: FdaLabel) => (r.openfda?.generic_name?.[0] || '').split(/,| and /i).length;
+
+/**
+ * The labels that are really about this drug, best first. A name search also finds products
+ * that only contain it (combinations, and homeopathic mixtures listing "norepinephrine").
+ */
+export function rankLabels(results: FdaLabel[], name: string): FdaLabel[] {
+  const wanted = name.split(/,| and |\//i).length;
+  const rank = (r: FdaLabel) =>
+    (ingredients(r) === wanted ? 8 : 0) + (r.openfda?.product_type?.some((t) => /PRESCRIPTION/i.test(t)) ? 4 : 0)
+    + (r.clinical_pharmacology ? 2 : 0) + Number(r.effective_time || 0) / 1e8;
+  return results.filter((r) => ingredients(r) <= wanted + 1 && !/homeopath/i.test(JSON.stringify(r))).sort((a, b) => rank(b) - rank(a));
+}
+
+/** The FDA labels for a generic name, from openFDA (public domain): the best one, and one for another route (IV and oral) if there is one. */
+export async function fetchLabels(name: string): Promise<Label[]> {
   const clean = name.replace(/["\\]/g, '').trim().slice(0, 80);
-  if (!clean) return Promise.resolve(null);
-  return cached('label:' + clean.toLowerCase(), async () => {
+  if (!clean) return [];
+  return (await cached('label:' + clean.toLowerCase(), async () => {
     const q = encodeURIComponent(`openfda.generic_name:"${clean}"`);
-    const r = await get(`https://api.fda.gov/drug/label.json?search=${q}&limit=1`);
+    const r = await get(`https://api.fda.gov/drug/label.json?search=${q}&limit=20`);
     if (!r.ok) return null;
-    const res = ((await r.json()) as { results?: Record<string, unknown>[] }).results?.[0];
-    if (!res) return null;
-    const parts = LABEL_SECTIONS.flatMap(([k, label]) => {
-      const v = res[k];
-      return Array.isArray(v) && v.length ? [`${label}: ${v.join(' ').replace(/\s+/g, ' ')}`] : [];
+    const found = rankLabels(((await r.json()) as { results?: FdaLabel[] }).results || [], clean);
+    const routesOf = (x: FdaLabel) => x.openfda?.route || [];
+    const first = found[0];
+    if (!first) return null;
+    const other = found.find((x) => routesOf(x).length && !routesOf(x).some((k) => routesOf(first).includes(k)));
+    return [first, ...(other ? [other] : [])].map((x): Label => {
+      const routes = routesOf(x), setId = typeof x.set_id === 'string' ? x.set_id : '';
+      return {
+        setId, routes,
+        title: `FDA label: ${clean}${routes.length ? `, ${routes.join(' / ').toLowerCase()}` : ''} (US label; the Canadian product monograph can differ)`,
+        url: setId ? `https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=${setId}` : 'https://open.fda.gov/apis/drug/label/',
+        text: LABEL_SECTIONS.flatMap(([k, label]) => { const v = x[k]; return Array.isArray(v) && v.length ? [`${label}: ${v.join(' ').replace(/\s+/g, ' ').slice(0, SECTION_CHARS)}`] : []; }).join('\n\n'),
+      };
     });
-    const setId = typeof res.set_id === 'string' ? res.set_id : '';
-    return {
-      title: `FDA label: ${clean} (US label; the Canadian product monograph can differ)`,
-      url: setId ? `https://dailymed.nlm.nih.gov/dailymed/lookup.cfm?setid=${setId}` : 'https://open.fda.gov/apis/drug/label/',
-      text: parts.join('\n\n').slice(0, MAX_PAGE * 2),
-    };
+  })) || [];
+}
+
+export async function fetchLabel(name: string): Promise<Doc | null> {
+  const l = (await fetchLabels(name))[0];
+  return l ? { title: l.title, url: l.url, text: l.text.slice(0, MAX_PAGE * 2) } : null;
+}
+
+/** The pictures a manufacturer filed with a label: the package, the vial, the structure. */
+export async function labelPictures(setId: string): Promise<string[]> {
+  if (!/^[\w-]{20,60}$/.test(setId)) return [];
+  return (await cached('media:' + setId, async () => {
+    const r = await get(`https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/${setId}/media.json`);
+    if (!r.ok) return null;
+    const media = ((await r.json()) as { data?: { media?: { mime_type?: string; url?: string }[] } }).data?.media || [];
+    return media.filter((m) => /^image\//.test(m.mime_type || '') && m.url?.startsWith('https://dailymed.nlm.nih.gov/')).map((m) => m.url!).slice(0, 6);
+  })) || [];
+}
+
+const unescape = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, '&');
+
+/** The MedlinePlus page (US National Library of Medicine, public domain) that best matches a condition or a test. */
+export function fetchTopic(term: string): Promise<Doc | null> {
+  const clean = term.replace(/[^\p{L}\p{N} -]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (clean.length < 3) return Promise.resolve(null);
+  return cached('topic:' + clean.toLowerCase(), async () => {
+    const r = await get(`https://wsearch.nlm.nih.gov/ws/query?db=healthTopics&retmax=1&term=${encodeURIComponent(clean)}`);
+    if (!r.ok) return null;
+    const doc = (await r.text()).match(/<document [^>]*url="(https:\/\/medlineplus\.gov\/[^"]+)"[^>]*>([\s\S]*?)<\/document>/);
+    const field = (name: string) => htmlToText(unescape(doc?.[2].match(new RegExp(`<content name="${name}">([\\s\\S]*?)</content>`))?.[1] || '').replace(/<\/?span[^>]*>/g, ''));
+    const text = field('FullSummary');
+    return doc && text.length > 200 ? { title: `${field('title')} (MedlinePlus, US National Library of Medicine)`, url: doc[1], text } : null;
   });
 }
 
 export async function gatherDocs(urls: string[] = [], drug?: string): Promise<Doc[]> {
   const pages = urls.filter(isOfficialUrl).slice(0, 3);
-  const docs = await Promise.all([...pages.map(fetchPage), drug ? fetchLabel(drug) : Promise.resolve(null)]);
+  const docs = await Promise.all([...pages.map(readPage), drug ? fetchLabel(drug) : Promise.resolve(null)]);
   return docs.filter((d): d is Doc => !!d);
 }

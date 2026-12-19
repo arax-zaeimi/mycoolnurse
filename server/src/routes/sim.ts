@@ -17,14 +17,16 @@
 import { randomUUID } from 'node:crypto';
 import { ok, err, parse, day, type Handler, type Req, type Res, type Deps } from '../http.js';
 import type { Caller } from '../auth.js';
-import { getSettings, simEngineOf, shiftEngineOf, type Settings } from '../settings.js';
+import { getSettings, simEngineOf, shiftEngineOf, costOf, type Settings } from '../settings.js';
 import { metered, BudgetError, BUDGET_CODES } from '../budget.js';
 import { isMember, emit } from './rooms.js';
 import { getKeys } from '../keys.js';
-import { fetchLabel, fetchPage, isOfficialUrl, type Doc } from '../sources.js';
-import { AiError } from '../ai/types.js';
+import { fetchLabel, readPage, isOfficialUrl, type Doc } from '../sources.js';
+import { pageById, pageDoc, picture } from '../learn/atlas.js';
+import { keyOf, reused } from '../cache.js';
+import { AiError, type EngineChoice } from '../ai/types.js';
 import { adapt, clampLevel, expectedSeconds, paceOf, pointsFor, tierOf, trendOf, type Pace } from '../sim/levels.js';
-import { unitById, PROCEDURES, FOCUS, CASTS, MOODS, TWISTS, type Focus, type Mood } from '../sim/catalog.js';
+import { unitById, FOCUS, CASTS, MOODS, TWISTS, type Focus, type Mood } from '../sim/catalog.js';
 import { SIM_SYSTEM, SHIFT_SYSTEM, planPrompt, stagePrompt, gradePrompt, shiftPrompt } from '../sim/prompt.js';
 import {
   PLAN_SCHEMA, STAGE_SCHEMA, GRADE_SCHEMA, SHIFT_SCHEMA, cleanPlan, cleanShift, cleanStage, cleanGrade, shuffleQuestion, gradeFixed,
@@ -34,6 +36,8 @@ import {
 const TTL_SEC = 6 * 3600;
 const LABEL_CHARS = 14000; // per drug: keeps a case's documents to a few thousand tokens each
 const PAGE_CHARS = 12000;
+/** A stage with its full explanation needs room, whatever the setting says. */
+const STAGE_TOKENS = 9000;
 /** How long a background AI call may take. The function's own limit (infra) is 5 minutes. */
 export const JOB_AI_TIMEOUT_MS = 240_000;
 /** A job "running" for longer than this died with its function: report it as failed. */
@@ -44,6 +48,8 @@ interface Turn {
   servedAt: number;
   evidence: { title: string; url: string; quote: string }[];
   answer?: string; score?: number; seconds?: number; pace?: Pace;
+  /** Where this stage is saved for other nurses, if it is. */
+  saved?: string;
   /** The clock was restarted by /sim/seen (allowed once per stage). */
   seen?: boolean;
 }
@@ -67,6 +73,8 @@ interface Sim {
   cast?: string;
   level: number; startLevel: number; points: number; plan: Plan | null; turns: Turn[]; done: boolean; createdAt: string;
   job: Job | null;
+  /** Where this case is saved for other nurses, if it is. */
+  from?: { pool: string; id: string };
   /** A co-op shift's patient: every nurse in the room may work it. */
   room?: string;
 }
@@ -137,9 +145,9 @@ const inTime = <T>(p: Promise<T | null>) => Promise.race([p, new Promise<null>((
 async function docsFor(sim: Sim, plan: Plan): Promise<Doc[]> {
   const cut = (d: Doc | null, n: number) => (d ? { ...d, text: d.text.slice(0, n) } : null);
   const all = await Promise.all([
-    ...sim.urls.map((u) => inTime(fetchPage(u).then((d) => cut(d, PAGE_CHARS)))),
+    ...sim.urls.map((u) => inTime(readPage(u).then((d) => cut(d, PAGE_CHARS)))),
     ...plan.drugs.map((g) => inTime(fetchLabel(g).then((d) => cut(d, LABEL_CHARS)))),
-    ...plan.procedures.flatMap((p) => (PROCEDURES[p] ? [inTime(fetchPage(PROCEDURES[p].url).then((d) => cut(d && { ...d, title: `${PROCEDURES[p].title} (Clinical Procedures for Safer Patient Care, BCcampus, CC BY 4.0)` }, PAGE_CHARS)))] : [])),
+    ...plan.procedures.map((p) => Promise.resolve(pageDoc(p, PAGE_CHARS))),
   ]);
   return all.filter((d): d is Doc => !!d);
 }
@@ -173,12 +181,15 @@ function settle(sim: Sim, turn: Turn, a: AnswerIn, score: number, submittedAt: n
   sim.level = adapt(sim.level, score, pace);
   const points = pointsFor(score, before, pace);
   sim.points += points;
-  Object.assign(turn, { answer: describeAnswer(q, a), score, seconds, pace });
+  // Ticked in another order, a select-all answer is still the same answer (it is part of a saved stage's key).
+  const said = q.type === 'multi' ? { ...a, choices: [...new Set(a.choices || [])].sort((x, y) => (q.options[x]?.text ?? '').localeCompare(q.options[y]?.text ?? '')) } : a;
+  Object.assign(turn, { answer: describeAnswer(q, said), score, seconds, pace });
   return {
     score, points, pace, seconds: Math.round(seconds), expectedSeconds: q.expected_seconds,
     levelBefore: before, level: sim.level, tier: tierOf(sim.level).name,
     correct: q.correct, calc: q.calc, rubric: q.type === 'free' ? q.rubric : undefined,
-    whys: q.options.map((o) => o.why), teaching: q.teaching, feedback: extra.feedback || '', missed: extra.missed || [], evidence: turn.evidence,
+    whys: q.options.map((o) => o.why), teaching: q.teaching,
+    how: q.how || [], pictures: (q.pictures || []).map(picture).filter((p) => !!p), feedback: extra.feedback || '', missed: extra.missed || [], evidence: turn.evidence,
   };
 }
 
@@ -310,6 +321,59 @@ async function announce(deps: Deps, sim: Sim, who: string, r: ReturnType<typeof 
   }).catch((e) => console.error('room announce failed', (e as Error).message));
 }
 
+// ── Saved cases (cache.ts) ──
+//
+// A case is planned for a unit, a kind, a tier and a patient. Another nurse who asks for the same
+// can get it, as long as they never had it. Its stages are saved by every choice that led to
+// them, so the case still reacts to each nurse: a new path is written by the AI as before.
+
+interface SavedPlan { plan: Plan; usd: number }
+interface SavedStage { stage: Stage; evidence: Turn['evidence']; usd: number }
+
+const poolOf = (sim: Sim, e: EngineChoice) => keyOf('plan', e.provider, e.model, sim.unit, sim.focus, tierOf(sim.level).n, sim.cast || '', sim.province || '', sim.urls);
+
+/** A saved case this nurse never had, or null. */
+async function savedPlan(deps: Deps, pool: string, who: string, avoid: string[]) {
+  if (!who) return null;
+  const [cases, had] = await Promise.all([deps.store.query<SavedPlan>('CASES#' + pool, { limit: 60 }), deps.store.query('SEEN#' + who, { limit: 1000 })]);
+  const before = new Set(had.map((r) => r.sk));
+  const fresh = cases.filter((c) => !before.has(c.sk) && !avoid.includes(c.data.plan.title));
+  const c = fresh[Math.floor(Math.random() * fresh.length)];
+  return c ? { id: c.sk, ...c.data } : null;
+}
+
+/** The key of the next stage: the case, where it stands, and every answer so far. Null once an answer was written freely. */
+function stageKey(sim: Sim, trend: string, twist?: string): string | null {
+  if (!sim.from || sim.turns.some((t) => !t.saved || t.stage.question?.type === 'free')) return null;
+  const last = sim.turns[sim.turns.length - 1];
+  return keyOf('stage', sim.from.id, tierOf(sim.level).n, trend, twist || '', last ? [last.saved, last.answer] : []);
+}
+
+/** A nurse reported a case as wrong: nobody else gets it. */
+export async function dropCase(deps: Deps, id: string, turn: number) {
+  const sim = await deps.store.getSim<Sim>(id);
+  if (!sim?.from) return;
+  const key = sim.turns[turn]?.saved;
+  await Promise.all([deps.store.delItem('CASES#' + sim.from.pool, sim.from.id), key ? deps.store.delItem('STAGE#' + key, 'S') : null]);
+}
+
+/** What an illustrated guide needs to explain a question of a case. Only once it is answered: the guide gives the answer away. */
+export async function caseTopic(deps: Deps, caller: Caller | null, b: Record<string, unknown>) {
+  const sim = await load(deps, b.simId, ownerOf(caller, b.device), caller);
+  if (!isSim(sim) || !sim.plan) return null;
+  const t = sim.turns[Number.isInteger(b.turn) ? Number(b.turn) : sim.turns.length - 1];
+  const q = t?.stage.question;
+  if (!q || t.answer === undefined) return null;
+  const answer = q.calc ? `${q.calc.answer} ${q.calc.unit}` : q.type === 'free' ? q.rubric : q.correct.map((i) => q.options[i].text).join('; ');
+  const context = [t.stage.narrative, ...t.stage.vitals.map((v) => `${v.label}: ${v.value}`), ...t.stage.data.map((d) => `${d.label}: ${d.value}`), `The question: ${q.prompt}`, `The right answer: ${answer}`, `What it teaches: ${q.teaching}`].join('\n').slice(0, 6000);
+  return {
+    ask: `The knowledge behind this clinical question, so that the nurse understands why and gets it right next time: ${q.prompt}`.slice(0, 1400),
+    context, urls: sim.urls,
+    drugs: sim.plan.drugs.filter((d) => context.toLowerCase().includes(d.split(' ')[0])).slice(0, 2),
+    pages: sim.plan.procedures.slice(0, 1),
+  };
+}
+
 // ── The background job ──
 
 /** Does the AI work a case is waiting for, and records the result (or the error) on the case. */
@@ -323,9 +387,13 @@ export async function runJob(deps: Deps, id: string): Promise<void> {
     const keys = await getKeys();
     const unit = unitById(sim.unit)!;
     const who = job.who || (sim.owner.startsWith('room:') ? '' : sim.owner);
+    // What the calls cost, and whether the usual model made them (the saver model's work is not saved).
+    let usd = 0, usual = true;
     const call = async (name: string, schema: Record<string, unknown>, prompt: string, docs: Doc[] = [], maxTokens = engine.maxTokens, system = SIM_SYSTEM) => {
       const r = await metered(deps.store, s, { feature: job.kind === 'shift' ? 'shift' : 'case', who, engine: { ...engine, maxTokens } },
         (e) => deps.json(keys, e, { name, schema, system, docs, prompt, timeoutMs: JOB_AI_TIMEOUT_MS }));
+      usd += costOf(s, r.model, r.usage.input, r.usage.output) ?? 0;
+      usual &&= r.model === engine.model;
       return r.data;
     };
 
@@ -334,26 +402,50 @@ export async function runJob(deps: Deps, id: string): Promise<void> {
       if (!plan) throw new AiError('failed', 'the shift plan came back empty');
       job.result = plan;
     } else if (job.kind === 'plan') {
-      const plan = cleanPlan(await call('sim_plan', PLAN_SCHEMA, planPrompt({ unit, focus: sim.focus, level: sim.level, province: sim.province, avoid: job.avoid || [], cast: sim.cast ? CASTS[sim.cast] : undefined })));
+      const pool = poolOf(sim, engine);
+      const old = s.contentCache ? await savedPlan(deps, pool, who, job.avoid || []) : null;
+      const plan = old?.plan || cleanPlan(await call('sim_plan', PLAN_SCHEMA, planPrompt({ unit, focus: sim.focus, level: sim.level, province: sim.province, avoid: job.avoid || [], cast: sim.cast ? CASTS[sim.cast] : undefined })));
       if (!plan) throw new AiError('failed', 'the plan came back incomplete');
       if (sim.focus === 'ngn') plan.stages_planned = 6;
+      plan.procedures = plan.procedures.filter((p) => pageById(p));
+      if (old) {
+        sim.from = { pool, id: old.id };
+        await reused(deps.store, 'case', old.usd);
+      } else if (s.contentCache && usual) {
+        sim.from = { pool, id: randomUUID() };
+        await deps.store.putItem('CASES#' + pool, sim.from.id, { plan, usd } satisfies SavedPlan, s.cacheDays * 86400);
+      }
+      if (sim.from && who) await deps.store.putItem('SEEN#' + who, sim.from.id, { at: Date.now() }, 400 * 86400);
       sim.plan = plan;
       job.result = caseView(sim, plan);
     } else if (job.kind === 'stage') {
       const plan = sim.plan!;
-      const docs = await docsFor(sim, plan);
       const answered = sim.turns.filter((t) => t.score !== undefined).map((t) => ({ score: t.score!, pace: t.pace || 'steady' as Pace }));
       const mustEnd = answered.length >= plan.stages_planned;
-      const stage = cleanStage(await call('sim_stage', STAGE_SCHEMA, stagePrompt({ unit, focus: sim.focus, plan, level: sim.level, trend: trendOf(answered), turns: sim.turns, mustEnd, twist: job.twist }), docs));
-      if (!stage) throw new AiError('failed', 'the stage came back incomplete');
+      const trend = trendOf(answered);
+      // A debrief reviews this nurse's own decisions: it is never shared.
+      const key = s.contentCache && !mustEnd ? stageKey(sim, trend, job.twist) : null;
+      const old = key ? await deps.store.getItem<SavedStage>('STAGE#' + key, 'S') : null;
+      let stage: Stage | null, evidence: Turn['evidence'];
+      if (old) {
+        ({ stage, evidence } = old);
+        await reused(deps.store, 'case', old.usd);
+      } else {
+        const docs = await docsFor(sim, plan);
+        stage = cleanStage(await call('sim_stage', STAGE_SCHEMA, stagePrompt({ unit, focus: sim.focus, plan, level: sim.level, trend, turns: sim.turns, mustEnd, twist: job.twist }), docs, Math.max(engine.maxTokens, STAGE_TOKENS)));
+        if (!stage) throw new AiError('failed', 'the stage came back incomplete');
+        // Only pictures from this case's own documents.
+        if (stage.question) stage.question.pictures = stage.question.pictures.filter((id) => docs.some((d) => d.url === picture(id)?.url));
+        evidence = verifyCites(stage.question?.evidence || stage.debrief?.evidence || [], docs);
+        if (key && usual && stage.question) await deps.store.putItem('STAGE#' + key, 'S', { stage, evidence, usd } satisfies SavedStage, s.cacheDays * 86400);
+      }
       // A case ends with a debrief: past the planned points a question is dropped,
       // and a debrief arriving early ends the case there.
       if (mustEnd && stage.debrief) stage.question = null;
       if (stage.question) stage.question = { ...shuffleQuestion(stage.question), expected_seconds: expectedSeconds(stage.question.expected_seconds) };
       if (stage.question) stage.debrief = null;
-      const evidence = verifyCites(stage.question?.evidence || stage.debrief?.evidence || [], docs);
       // The answer clock starts when the nurse can see the stage, not when it was asked for.
-      sim.turns.push({ stage, servedAt: Number.MAX_SAFE_INTEGER, evidence });
+      sim.turns.push({ stage, servedAt: Number.MAX_SAFE_INTEGER, evidence, ...(key && usual && stage.question ? { saved: key } : {}) });
       sim.done = !stage.question;
       job.result = {
         stage: publicStage(stage), n: sim.turns.length, planned: plan.stages_planned, level: sim.level, done: sim.done,

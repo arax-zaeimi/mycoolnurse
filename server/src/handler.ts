@@ -1,14 +1,14 @@
 // AWS Lambda entry point. One function serves three kinds of event:
 //   - the HTTP API (API Gateway, payload format 2.0): every route in app.ts
 //   - the WebSocket API: co-op shifts' live connections ($connect, $disconnect, messages)
-//   - its own background jobs (a live case's AI work, see defer below)
+//   - its own background jobs (AI work that takes longer than a request may, see defer below)
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import { route } from './app.js';
 import { DynamoStore } from './store.js';
 import { CognitoUsers } from './users.js';
 import { answer } from './ai/engine.js';
 import { completeJson } from './ai/json.js';
-import { runJob } from './routes/sim.js';
+import { runBackground } from './jobs.js';
 import { connect, disconnect, announce } from './routes/rooms.js';
 import { callerFrom } from './auth.js';
 import { flushMetrics, log } from './obs.js';
@@ -20,19 +20,19 @@ const lambda = new LambdaClient({});
 let ws: ApiGatewayManagementApiClient | null = null;
 
 /**
- * A case's AI job runs in a second, asynchronous invocation of this same function, which
+ * An AI job (jobs.ts) runs in a second, asynchronous invocation of this same function, which
  * can last minutes (the web request it came from must answer within 30 s). If that can't be
  * started (no permission yet), the job runs here instead, inside the request's time.
  */
-async function defer(simId: string) {
+async function defer(id: string) {
   try {
     await lambda.send(new InvokeCommand({
       FunctionName: process.env.AWS_LAMBDA_FUNCTION_NAME, InvocationType: 'Event',
-      Payload: Buffer.from(JSON.stringify({ simJob: simId })),
+      Payload: Buffer.from(JSON.stringify({ simJob: id })),
     }));
   } catch (e) {
     console.error('background job could not start, running it inline:', (e as Error).message);
-    await runJob(deps, simId);
+    await runBackground(deps, id);
   }
 }
 
@@ -84,7 +84,7 @@ async function onSocket(ev: WsEvent): Promise<APIGatewayProxyStructuredResultV2>
 }
 
 export async function handler(ev: APIGatewayProxyEventV2 | { simJob: string } | WsEvent): Promise<APIGatewayProxyStructuredResultV2 | void> {
-  if ('simJob' in ev) { await runJob(deps, ev.simJob); return flushMetrics(deps.store, true); }
+  if ('simJob' in ev) { await runBackground(deps, ev.simJob); return flushMetrics(deps.store, true); }
   if ('eventType' in ev.requestContext) return onSocket(ev as WsEvent);
   const e = ev as APIGatewayProxyEventV2;
   const body = e.body ? (e.isBase64Encoded ? Buffer.from(e.body, 'base64').toString('utf8') : e.body) : null;

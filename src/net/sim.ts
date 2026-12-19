@@ -2,6 +2,7 @@
 // case live, keeps the answer key, grades, and moves the difficulty level (1 to 5).
 import { api, ApiError } from './api';
 import { deviceId } from './tutor';
+import type { Picture } from './learn';
 
 export type Focus = 'clinical' | 'pharm' | 'ngn' | 'standards';
 export type QType = 'single' | 'multi' | 'order' | 'calc' | 'free';
@@ -26,7 +27,8 @@ export interface SimAnswer {
   score: number; points: number; pace: 'fast' | 'steady' | 'slow'; seconds: number; expectedSeconds: number;
   levelBefore: number; level: number; tier: string;
   correct: number[]; calc: { answer: number; unit: string; tolerance: number } | null; rubric?: string;
-  whys: string[]; teaching: string; feedback: string; missed: string[]; evidence: Quote[];
+  /** how: the reasoning as a chain. pictures: from the textbooks the case is grounded in. */
+  whys: string[]; teaching: string; how: { label: string; text: string }[]; pictures: Picture[]; feedback: string; missed: string[]; evidence: Quote[];
 }
 export type AnswerIn = { choice?: number; choices?: number[]; order?: number[]; value?: number; text?: string };
 
