@@ -53,7 +53,8 @@ export const CHECK_SCHEMA = obj({ unsupported: arr(int, 'Numbers of the claims t
 export const ROUTE_SCHEMA = obj({
   drugs: arr(str, 'Up to 3 generic drug names the answer needs, as on an FDA label'),
   pages: arr(str, 'Up to 3 page ids from the list'),
-  topics: arr(str, 'Up to 2 short search terms for a health topic (a condition or a test), e.g. "sepsis"'),
+  web: arr(str, 'Up to 2 ids from the list of official web pages'),
+  topics: arr(str, 'Up to 2 health topics to look up: only the plain name of one condition or test, e.g. "sepsis" or "atrial fibrillation"'),
 });
 
 // ─── What the app gets ───

@@ -24,7 +24,7 @@ import { askLimit } from './tutor.js';
 import { caseTopic } from './sim.js';
 import { keyOf, reused } from '../cache.js';
 import { isOfficialUrl, fetchLabels, fetchTopic, readPage, labelPictures, type Doc, type Label } from '../sources.js';
-import { pageById, pageByUrl, pageDoc, pagesForRoutes } from '../learn/atlas.js';
+import { pageById, pageByUrl, pageDoc, pagesForRoutes, webUrl } from '../learn/atlas.js';
 import { LESSON_SCHEMA, CHECK_SCHEMA, ROUTE_SCHEMA, cleanLesson, claimsOf, tidy, factsIn, isRich, type Lesson } from '../learn/schema.js';
 import { LESSON_SYSTEM, ROUTE_SYSTEM, CHECK_SYSTEM, MAX_ANGLE, lessonPrompt, routePrompt, checkPrompt, depthOf, type Depth } from '../learn/prompt.js';
 
@@ -128,12 +128,12 @@ export const learnPoll: Handler = async (req, _caller, { store }) => {
 const inTime = <T>(p: Promise<T>, late: T) => Promise.race([p.catch(() => late), new Promise<T>((r) => setTimeout(() => r(late), DOC_WAIT_MS).unref())]);
 
 /** The documents for a topic, most important first, and the labels among them. */
-async function gather(t: Topic, more: { drugs: string[]; pages: string[]; topics: string[] }) {
+async function gather(t: Topic, more: { drugs: string[]; pages: string[]; web: string[]; topics: string[] }) {
   const drugs = [...new Set([...t.drugs, ...more.drugs])].slice(0, 3);
   const [own, labels, topics] = await Promise.all([
     Promise.all(t.urls.map((u) => inTime(readPage(u), null))),
     Promise.all(drugs.map((d) => inTime(fetchLabels(d), [] as Label[]))),
-    Promise.all(more.topics.map((x) => inTime(fetchTopic(x), null))),
+    Promise.all([...more.web.map((u) => inTime(readPage(u), null)), ...more.topics.map((x) => inTime(fetchTopic(x), null))]),
   ]);
   // A guide about one drug gets both its labels (IV and oral); a question about several gets one each.
   const used = labels.flatMap((l) => l.slice(0, drugs.length === 1 ? 2 : 1));
@@ -160,19 +160,23 @@ export async function runLesson(deps: Deps, key: string): Promise<void> {
     const s = await getSettings(store);
     const engine = engineOf(s);
     const keys = await getKeys();
-    let usd = 0, usual = true;
+    let usd = 0, usual = true, started = false;
     const call = async (o: { name: string; schema: Record<string, unknown>; system: string; prompt: string; docs?: Doc[]; maxTokens: number; timeoutMs: number; effort?: typeof engine.effort }) => {
-      const r = await metered(store, s, { feature: 'guide', who: job.who, engine: { ...engine, effort: o.effort || engine.effort, maxTokens: o.maxTokens } },
+      // The nurse's own cap decides whether a guide starts. Once started it is finished: stopping before
+      // the fact check would charge for a guide nobody gets. The overall caps still apply to every call.
+      const personal = !started;
+      started = true;
+      const r = await metered(store, s, { feature: 'guide', who: job.who, personal, engine: { ...engine, effort: o.effort || engine.effort, maxTokens: o.maxTokens } },
         (e) => deps.json(keys, e, { name: o.name, schema: o.schema, system: o.system, docs: o.docs || [], prompt: o.prompt, timeoutMs: o.timeoutMs }));
       usd += costOf(s, r.model, r.usage.input, r.usage.output) ?? 0;
       usual &&= r.model === engine.model;
       return (r.data || {}) as Record<string, unknown>;
     };
 
-    let more = { drugs: [] as string[], pages: [] as string[], topics: [] as string[] };
+    let more = { drugs: [] as string[], pages: [] as string[], web: [] as string[], topics: [] as string[] };
     if (t.route) {
       const r = await call({ name: 'learn_route', schema: ROUTE_SCHEMA, system: ROUTE_SYSTEM, prompt: routePrompt(t.ask, t.context), maxTokens: 3000, timeoutMs: 40_000 });
-      more = { drugs: strs(r.drugs).slice(0, 3).map((d) => d.toLowerCase()), pages: strs(r.pages).filter((p) => pageById(p)).slice(0, 3), topics: strs(r.topics).slice(0, 2) };
+      more = { drugs: strs(r.drugs).slice(0, 3).map((d) => d.toLowerCase()), pages: strs(r.pages).filter((p) => pageById(p)).slice(0, 3), web: strs(r.web).flatMap((x) => webUrl(x) || []).slice(0, 2), topics: strs(r.topics).slice(0, 2) };
     }
     const { docs, labels } = await gather(t, more);
     if (!docs.length) return await fail('no_sources');

@@ -1,6 +1,6 @@
 // What the AI is told when it writes an illustrated guide.
 import { tierOf } from '../sim/levels.js';
-import { PAGE_LIST } from './atlas.js';
+import { PAGE_LIST, WEB_LIST } from './atlas.js';
 
 export const LESSON_SYSTEM = `You are Nova, the teacher inside MyCoolNurse, a learning game for registered nurses in Canada. You write illustrated guides that a nurse can really learn from: deep, concrete and visual, never a vague overview.
 
@@ -64,7 +64,10 @@ ${ask}
 >>>
 ${context ? `\nWhere it came up:\n${context}\n` : ''}
 Textbook pages (procedures, equipment, vital signs, how the body works), by id:
-${PAGE_LIST}`;
+${PAGE_LIST}
+
+Official web pages (heart, lungs, critical care), by id:
+${WEB_LIST}`;
 
 export const CHECK_SYSTEM = `You are a strict fact checker for nursing education. For each numbered claim, decide whether its quote, read on its own, fully supports it. A claim is unsupported if it adds, strengthens, generalises or changes anything that matters: a dose, a time, a group of patients, a cause, a direction, an instruction. Harmless rewording and explaining a term are fine. When in doubt, call it unsupported.`;
 

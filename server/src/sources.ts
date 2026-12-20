@@ -172,12 +172,16 @@ export function fetchTopic(term: string): Promise<Doc | null> {
   const clean = term.replace(/[^\p{L}\p{N} -]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (clean.length < 3) return Promise.resolve(null);
   return cached('topic:' + clean.toLowerCase(), async () => {
+    const words = clean.split(' ');
+    // Every word must match, so a longer term often finds nothing: "atrial fibrillation monitoring" → "atrial fibrillation".
+    const shorter = () => (words.length > 2 ? fetchTopic(words.slice(0, -1).join(' ')) : null);
     const r = await get(`https://wsearch.nlm.nih.gov/ws/query?db=healthTopics&retmax=1&term=${encodeURIComponent(clean)}`);
     if (!r.ok) return null;
     const doc = (await r.text()).match(/<document [^>]*url="(https:\/\/medlineplus\.gov\/[^"]+)"[^>]*>([\s\S]*?)<\/document>/);
     const field = (name: string) => htmlToText(unescape(doc?.[2].match(new RegExp(`<content name="${name}">([\\s\\S]*?)</content>`))?.[1] || '').replace(/<\/?span[^>]*>/g, ''));
+    if (!doc) return shorter();
     const text = field('FullSummary');
-    return doc && text.length > 200 ? { title: `${field('title')} (MedlinePlus, US National Library of Medicine)`, url: doc[1], text } : null;
+    return text.length > 200 ? { title: `${field('title')} (MedlinePlus, US National Library of Medicine)`, url: doc[1], text } : null;
   });
 }
 

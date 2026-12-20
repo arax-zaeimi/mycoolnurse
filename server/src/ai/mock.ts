@@ -49,7 +49,7 @@ function mockLesson(docs: JsonDoc[]) {
 /** Pretend structured replies for the clinical simulation: a short three-question case. */
 export const mockJson: JsonFn = async (_keys, e, a) => {
   const base = { usage: { input: 3000, output: 600 }, provider: e.provider, model: e.model, ms: 200 };
-  if (a.name === 'learn_route') return { ...base, data: { drugs: [], pages: ['chest-tube-drainage-systems', 'not-a-page'], topics: [] } };
+  if (a.name === 'learn_route') return { ...base, data: { drugs: [], pages: ['chest-tube-drainage-systems', 'not-a-page'], web: ['sepsis', 'not-a-page'], topics: [] } };
   if (a.name === 'lesson') return { ...base, usage: { input: 40000, output: 6000 }, data: mockLesson(a.docs) };
   if (a.name === 'learn_check') return { ...base, data: { unsupported: [] } };
   if (a.name === 'sim_plan') {
