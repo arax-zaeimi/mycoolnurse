@@ -31,6 +31,8 @@ const BOOKS = [
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', ndash: '–', mdash: '—', deg: '°', hellip: '…', eacute: 'é' };
 const decode = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([\da-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&(\w+);/g, (m, n) => NAMED[n] ?? m);
 const text = (html) => decode(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+/** Text with the book's own line breaks: list items run together are hard to read. */
+const lines = (html) => html.split(/<\/(?:li|p|td|th|div|h\d)>|<br\s*\/?>|<[uo]l\b[^>]*>/i).map(text).filter(Boolean).join('\n');
 const attr = (tag, n) => decode(tag.match(new RegExp(`\\b${n}="([^"]*)"`))?.[1] || '');
 const slug = (t) => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 /** File names and editor leftovers are not captions. */
@@ -49,7 +51,7 @@ function figuresOf(html) {
     const caption = tidy(cap ? text(cap[1]) : ''), alt = tidy(attr(m[0], 'alt'));
     // In a checklist the photo sits in the row of the step it shows.
     const rowStart = html.lastIndexOf('<tr', m.index), rowEnd = html.indexOf('</tr>', m.index);
-    const step = rowStart > html.lastIndexOf('</tr>', m.index) && rowEnd > 0 ? text(html.slice(rowStart, rowEnd)).slice(0, 320) : '';
+    const step = rowStart > html.lastIndexOf('</tr>', m.index) && rowEnd > 0 ? lines(html.slice(rowStart, rowEnd)) : '';
     // Without words from the book nobody can say what a picture shows: leave it out.
     const label = !junk(caption) ? caption : !junk(alt) ? alt : '';
     if (!label || /©|copyright|permission|all rights/i.test(caption)) continue;

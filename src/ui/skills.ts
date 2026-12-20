@@ -73,7 +73,7 @@ function skillPage(p: AtlasPage, back: () => void) {
         </div>
         ${p.videos.length ? `<h3 class="sec-h">🎬 Watch it done</h3>${videosHTML(p.videos)}` : ''}
         ${pics ? `<h3 class="sec-h">📷 In pictures</h3><ul class="sk-pics">${pics}</ul>` : ''}
-        <p class="nova-note">From <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}, ${esc(p.book)} ↗</a>, BCcampus Open Education, CC BY 4.0 (pictures resized, step texts shortened). Read the full page before you do a procedure, and follow your hospital's policy.</p>
+        <p class="nova-note">From <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}, ${esc(p.book)} ↗</a>, BCcampus Open Education, CC BY 4.0 (pictures resized). Read the full page before you do a procedure, and follow your hospital's policy.</p>
       </div>
     </section>`);
     root.appendChild(view);
