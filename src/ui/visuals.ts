@@ -34,7 +34,7 @@ export function rangeChart(rows: Pick<Row, 'label' | 'low' | 'high' | 'text'>[],
 }
 
 export function tableHTML(columns: string[], rows: { label: string; cells?: string[]; text?: string; extra?: string }[]) {
-  return `<div class="vtable"><table><thead><tr>${columns.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead>
+  return `<div class="vtable"><table style="min-width:${columns.length * 140}px"><thead><tr>${columns.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead>
     <tbody>${rows.map((r) => `<tr><th scope="row">${esc(r.label)}${r.extra || ''}</th>${(r.cells || []).map((c) => `<td>${esc(c)}</td>`).join('')}</tr>${r.text ? `<tr class="vt-x"><td colspan="${columns.length}">${esc(r.text)}</td></tr>` : ''}`).join('')}</tbody></table></div>`;
 }
 
