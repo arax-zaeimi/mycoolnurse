@@ -8,6 +8,7 @@ import { sfx, buzz } from '../core/fx';
 import { MEDS } from '../data/meds';
 import { medDetail } from './screens';
 import { askNova } from './tutor';
+import { openGuide, guideButtonHTML } from './guide';
 import {
   loadIndex, loadDrug, loadCatalog,
   type DrugData, type IndexDrug, type CatDrug, type Catalog, type LibIndex,
@@ -226,6 +227,7 @@ function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
         ${d.units.map((u) => `<em class="b-u">${UNIT_LABEL[u] || u}</em>`).join('')}
       </div>
       ${d.suggestion ? `<p class="dp-sugg">Did you mean <button data-a="sugg" data-q="${esc(d.suggestion)}">${esc(d.suggestion)}</button>?</p>` : ''}
+      ${d.us ? guideButtonHTML('See how it works and how to give it', 'Mechanism, preparation, rates, monitoring: illustrated') : ''}
       ${d.us || d.canada ? `<button class="nova-link" data-a="nova"><span class="nova-orb sm"><i></i><i></i><i></i></span><span>Ask <b>Nova</b> about ${esc(d.name)}</span><i>›</i></button>` : ''}
       ${buddy ? `<button class="buddy-link" data-a="buddy" data-id="${buddy.id}" style="--c1:${buddy.c1}"><span>${buddy.acc}</span><span>Meet <b>${esc(buddy.nick)}</b>, its Med Buddy</span><i>›</i></button>` : ''}
     </div>
@@ -273,6 +275,7 @@ function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
 
   actions(view, {
     flag: () => openFlag(view, { kind: 'drug', ref: d.id, title: `Drug page: ${d.name} (${view.querySelector<HTMLElement>('.seg-b.on')?.textContent?.trim() || 'Overview'} tab)` }),
+    guide: () => openGuide({ kind: 'drug', drug: d.us?.generic || d.name }, d.name),
     nova: () => askNova({ title: d.name, drug: d.us?.generic || d.name, suggestions: ['What is it used for?', 'What should I monitor?', 'What are the boxed warnings?'] }),
     back,
     tab: (b) => {

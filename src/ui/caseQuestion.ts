@@ -3,6 +3,8 @@
 // the result with the rationale and the official quotes.
 import { el, $, actions } from './dom';
 import { esc } from './html';
+import { flowHTML, photoHTML } from './visuals';
+import { guideButtonHTML } from './guide';
 import type { SimStage, SimAnswer, AnswerIn, Quote } from '../net/sim';
 
 type Q = NonNullable<SimStage['question']>;
@@ -128,7 +130,8 @@ export class QuestionCard {
 /** 'good' | 'part' | 'bad', and its heading. */
 export const verdictOf = (score: number) => (score >= 0.99 ? ['good', '✓ Spot on'] : score >= 0.5 ? ['part', '◐ Partly right'] : ['bad', '✗ Not this time']) as [string, string];
 
-/** The graded answer: the options marked, the rationale and the take-away. Ends with a Continue button (data-a="continue"). */
+/** The graded answer: the options marked, the rationale and the take-away. Ends with a Continue button (data-a="continue");
+ * data-a="guide" opens the illustrated guide about the question. */
 export function feedbackHTML(q: Q, a: AnswerIn, r: SimAnswer, continueLabel = 'Continue ›') {
   const verdict = verdictOf(r.score);
   const mine = new Set(a.choices ?? (a.choice !== undefined ? [a.choice] : []));
@@ -150,7 +153,10 @@ export function feedbackHTML(q: Q, a: AnswerIn, r: SimAnswer, continueLabel = 'C
       <div class="fmeta"><span>⏱ ${r.seconds} s ${r.pace === 'fast' ? '· fast ⚡' : r.pace === 'slow' ? '· slow' : ''}</span>${lvMove}</div>
       <p class="qp small">${esc(q.prompt)}</p>
       ${opts}${calc}${free}
-      ${r.teaching ? `<div class="teach"><small>🧠 Take-away</small><p>${esc(r.teaching)}</p></div>` : ''}
+      ${r.how.length > 1 ? `<div class="teach"><small>${q.type === 'calc' ? '🧮 Step by step' : '🔗 How it fits together'}</small>${flowHTML(r.how)}</div>` : ''}
+      ${r.teaching ? `<div class="teach"><small>🧠 Why it matters</small><p>${esc(r.teaching)}</p></div>` : ''}
+      ${r.pictures.length ? `<div class="teach"><small>📷 See it</small><div class="pgrid">${r.pictures.map((p) => photoHTML(p)).join('')}</div></div>` : ''}
+      ${guideButtonHTML('Teach me this properly')}
       ${quotesHTML(r.evidence)}
       <button class="btn teal wide" data-a="continue">${continueLabel}</button>
     </div>`;

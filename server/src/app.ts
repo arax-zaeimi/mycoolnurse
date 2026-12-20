@@ -8,6 +8,7 @@ import { callerFrom } from './auth.js';
 import { ask } from './routes/tutor.js';
 import { getProgress, putProgress } from './routes/progress.js';
 import { publishedContent, listContent, saveContent, deleteContent } from './routes/content.js';
+import { learn, learnPoll } from './routes/learn.js';
 import * as admin from './routes/admin.js';
 import * as sim from './routes/sim.js';
 import * as rooms from './routes/rooms.js';
@@ -25,6 +26,8 @@ const ROUTES: Route[] = [
   { method: 'GET', path: '/status', access: 'anyone', handler: ops.status },
   { method: 'POST', path: '/log/client', access: 'anyone', handler: ops.clientLog },
   { method: 'POST', path: '/ask', access: 'anyone', handler: ask },
+  { method: 'POST', path: '/learn', access: 'anyone', handler: learn },
+  { method: 'POST', path: '/learn/poll', access: 'anyone', handler: learnPoll },
   { method: 'GET', path: '/content', access: 'anyone', handler: publishedContent },
   { method: 'POST', path: '/sim/start', access: 'anyone', handler: sim.start },
   { method: 'POST', path: '/sim/next', access: 'anyone', handler: sim.next },

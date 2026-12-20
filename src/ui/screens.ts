@@ -15,6 +15,8 @@ import { runSmash } from '../game/smash';
 import { library, drug } from './library';
 import { standards, nclex } from './learn';
 import { academy } from './academy';
+import { skills } from './skills';
+import { openGuide, guideButtonHTML } from './guide';
 import { config, me, signIn, signOut } from '../net/api';
 import { syncState, onSync } from '../net/sync';
 import { appStatus } from '../net/status';
@@ -85,6 +87,7 @@ export function home() {
         </div>
         <nav class="learn-tiles">
           <button class="learn-tile acd" data-a="academy"><span>🏥</span><b>Academy</b></button>
+          <button class="learn-tile skl" data-a="skills"><span>🩹</span><b>Skills</b></button>
           <button class="learn-tile lib" data-a="library"><span>📚</span><b>Library</b></button>
           <button class="learn-tile std" data-a="standards"><span>🍁</span><b>Standards</b></button>
           <button class="learn-tile ncl" data-a="nclex"><span>🎓</span><b>NCLEX</b></button>
@@ -121,6 +124,7 @@ export function home() {
       settings: () => settings(view),
       motd: () => medDetail(view, motd.id, { force: true, back: home }),
       academy: () => academy(home),
+      skills: () => skills(home),
       library: () => library(home),
       standards: () => standards(home),
       nclex: () => nclex(home),
@@ -336,6 +340,7 @@ export function medDetail(host: HTMLElement, id: string, opts: { force?: boolean
       ${m.sidekick ? `<div class="mc-sec"><h4>🤝 Sidekick</h4><p>${m.sidekick}</p></div>` : ''}
       <div class="mc-sec hook"><h4>🧠 Memory hook</h4><p>${m.hook}</p></div>
       ${quizHTML(m, '⚡ QUICK CHECK', 'mini')}
+      ${guideButtonHTML(`Teach me ${m.name}`, 'Illustrated: how it works, how to give it, what to watch')}
       <button class="btn violet wide label-btn" data-a="label">📖 Official label · Canadian products · interactions</button>
       <div class="mc-mastery"><span>Mastery</span><div class="mastery">${stars(mastery, 5)}</div></div>
     </div>
@@ -346,6 +351,7 @@ export function medDetail(host: HTMLElement, id: string, opts: { force?: boolean
   ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
   actions(ov, {
     close,
+    guide: () => openGuide({ kind: 'drug', drug: m.lib || m.id }, m.name),
     label: () => (opts.back ? drug(m.lib || m.id, opts.back) : close()),
     quiz: (t) => {
       const ok = answerQuiz(t);

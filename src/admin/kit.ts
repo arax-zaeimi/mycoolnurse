@@ -7,11 +7,11 @@ export { esc };
 export type Provider = 'anthropic' | 'openai';
 export type Effort = 'default' | 'low' | 'medium' | 'high';
 export interface Price { input: number; output: number }
-export const FEATURES = ['tutor', 'case', 'shift', 'moderation', 'admin'] as const;
+export const FEATURES = ['tutor', 'case', 'shift', 'moderation', 'admin', 'guide'] as const;
 export type Feature = (typeof FEATURES)[number];
-export const FEATURE_LABEL: Record<Feature, string> = { tutor: 'Ask Nova', case: 'Live cases', shift: 'Shift director', moderation: 'Chat moderation', admin: 'Admin tests' };
+export const FEATURE_LABEL: Record<Feature, string> = { tutor: 'Ask Nova', case: 'Live cases', shift: 'Shift director', moderation: 'Chat moderation', admin: 'Admin tests', guide: 'Illustrated guides' };
 /** Categorical slots (validated for the dark card surface #171e52), in fixed order per feature. */
-export const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b'];
+export const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#8f6ff0'];
 export const FEATURE_COLOR: Record<Feature, string> = Object.fromEntries(FEATURES.map((f, i) => [f, SERIES[i]])) as Record<Feature, string>;
 export const STATUS = { good: '#0aac23', warning: '#fbb315', serious: '#f18a59', critical: '#dc3c3d' };
 
@@ -24,6 +24,7 @@ export interface Settings {
   coopEnabled: boolean; chatEnabled: boolean; voiceEnabled: boolean; flagsEnabled: boolean; maxRoomSize: number; maxRooms: number;
   modMode: 'ai' | 'words' | 'off'; strikesToBan: number; strikeDays: number; muteMinutes: number; banDisablesAccount: boolean; blockWords: string[];
   maintenance: boolean; announcement: string; logRetentionDays: number; logRequests: 'errors' | 'all';
+  contentCache: boolean; cacheDays: number;
 }
 export interface Overview { settings: Settings; keys: Record<Provider, boolean>; today: UsageRow[]; me: string }
 export interface UsageRow { date: string; provider: string; model: string; questions: number; input: number; output: number; cost: number | null }

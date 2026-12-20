@@ -1,5 +1,5 @@
-// What a case can be about: the units, the kinds of case, and the open-textbook procedure
-// pages the AI may ground a procedure question in.
+// What a case can be about: the units, the kinds of case, the patients and the surprises.
+// The procedure pages a case may use are in the picture atlas (learn/atlas.ts).
 
 export interface Unit { id: string; name: string; scene: string }
 
@@ -57,40 +57,3 @@ export const FOCUS: Record<Focus, string> = {
   ngn: 'An NCLEX-style clinical judgment case study in exactly six stages. The question at stage k tests step k of the NCSBN Clinical Judgment Measurement Model, in order: Recognize cues, Analyze cues, Prioritize hypotheses, Generate solutions, Take action, Evaluate outcomes. Use a mix of item types (select all that apply, ordering, single best answer).',
   standards: 'A case about professional medication practice: unclear, verbal or unsafe orders, scope of practice, delegation, documentation, controlled substances, consent and capacity, disclosure and reporting of errors and near misses. Every answer must rest on the regulator documents provided, with quotes.',
 };
-
-/** Clinical Procedures for Safer Patient Care (BCcampus, CC BY 4.0): pages the AI may use for procedure questions. */
-const BOOK = 'https://opentextbc.ca/clinicalskills/chapter/';
-export const PROCEDURES: Record<string, { title: string; url: string }> = {
-  'hand-hygiene': { title: 'Hand hygiene', url: BOOK + '1-6-hand-hygiene/' },
-  'vital-signs': { title: 'Vital signs', url: BOOK + 'vital-signs/' },
-  'pain-assessment': { title: 'Focused pain assessment', url: BOOK + '2-1-1-focused-pain-assessment/' },
-  'emergency-assessment': { title: 'Emergency assessment checklist', url: BOOK + '2-2-emergency-assessment-checklist/' },
-  'respiratory-assessment': { title: 'Focused respiratory assessment', url: BOOK + '2-5-focussed-respiratory-assessment/' },
-  'fall-prevention': { title: 'Fall prevention', url: BOOK + '3-7-fall-prevention/' },
-  'wound-assessment': { title: 'Wound assessment', url: BOOK + 'wound-assessment/' },
-  'complex-dressing': { title: 'Complex dressing change', url: BOOK + '4-5-complex-dressing-change/' },
-  'drains': { title: 'Drain management and removal', url: BOOK + '4-8-drain-management-and-removal/' },
-  'pulse-oximetry': { title: 'Pulse oximetry', url: BOOK + '5-2-pulse-oximetry-2/' },
-  'hypoxemia': { title: 'Causes of hypoxemia', url: BOOK + '5-3-causes-of-hypoxemia-2/' },
-  'oxygen-systems': { title: 'Oxygen therapy systems', url: BOOK + '5-5-oxygen-therapy-systems/' },
-  'oxygen-complications': { title: 'Complications of oxygen therapy', url: BOOK + '5-6-complications-of-oxygen-therapy/' },
-  'safe-medication': { title: 'Safe medication administration', url: BOOK + '6-1-safe-medication-adminstration/' },
-  'injections': { title: 'Intradermal, subcutaneous and intramuscular injections', url: BOOK + '6-7-intradermal-subcutaneous-and-intramuscular-injections/' },
-  'ampules-vials': { title: 'Preparing medication from ampules and vials', url: BOOK + 'safe-injection-administration-and-preparing-medication-from-ampules-and-vials/' },
-  'iv-push': { title: 'IV push medications and saline lock flush', url: BOOK + '6-8-iv-push-medications-and-saline-lock-flush/' },
-  'iv-bags': { title: 'IV main and mini-bag medications', url: BOOK + '6-9-iv-main-and-mini-bag-medications/' },
-  'iv-med-complications': { title: 'Complications of IV medications', url: BOOK + '6-11-complications-of-intravenous-medications-and-management-of-complications/' },
-  'iv-therapy-types': { title: 'Types of IV therapy', url: BOOK + '8-2-types-of-iv-therapy/' },
-  'vascular-access': { title: 'Peripheral and central venous catheters', url: BOOK + 'intravenous-therapy-peripheral-and-central-venous-catheters/' },
-  'iv-troubleshooting': { title: 'IV assessment, troubleshooting and discontinuation', url: BOOK + '8-4-iv-assessment-maintenance-troubleshooting-and-discontinuation/' },
-  'iv-complications': { title: 'IV complications', url: BOOK + '8-6-iv-complications/' },
-  'blood-products': { title: 'Blood and blood product administration', url: BOOK + 'blood-and-blood-product-administration/' },
-  'glucometer': { title: 'Glucometer use', url: BOOK + '8-2-glucometer-use/' },
-  'hypoglycemia': { title: 'Hypoglycemia protocol', url: BOOK + 'hypoglycemia-protocol/' },
-  'ng-tubes': { title: 'Nasogastric tubes', url: BOOK + '10-2-nasogastric-tubes/' },
-  'urinary-catheters': { title: 'Urinary catheters', url: BOOK + '10-3-urinary-catheters/' },
-  'tracheostomy': { title: 'Tracheostomies', url: BOOK + '10-6-tracheostomies/' },
-  'chest-drainage': { title: 'Chest drainage systems', url: BOOK + '10-7-chest-drainage-systems/' },
-  'surgical-asepsis': { title: 'Surgical asepsis', url: BOOK + 'surgical-asepsis/' },
-};
-export const PROCEDURE_LIST = Object.entries(PROCEDURES).map(([id, p]) => `${id}: ${p.title}`).join('\n');

@@ -18,8 +18,8 @@ export interface Res { status: number; body: unknown; headers?: Record<string, s
 /** Everything a route needs from outside: storage, accounts and the AI engine (cited answers, and structured JSON). */
 export interface Deps {
   store: Store; users: Users; answer: AnswerFn; json: JsonFn;
-  /** Runs a case's AI job (routes/sim.ts runJob) in the background, after the reply. */
-  defer: (simId: string) => Promise<void>;
+  /** Runs an AI job (jobs.ts) in the background, after the reply: a case's id, or "learn:<key>". */
+  defer: (id: string) => Promise<void>;
   /** Sends a message to live connections (co-op shifts); returns those that are gone. Absent in tests. */
   push?: (connIds: string[], payload: string) => Promise<string[]>;
 }

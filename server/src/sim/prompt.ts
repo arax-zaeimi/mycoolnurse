@@ -1,7 +1,8 @@
 // The instructions behind the clinical simulation, and the text that tells the AI where the
 // case stands. Kept apart from the route so they can be read (and tuned) on their own.
 import { TIERS, tierOf, TREND_TEXT, type Trend } from './levels.js';
-import { FOCUS, PROCEDURE_LIST, TWISTS, type Focus, type Mood, type Unit } from './catalog.js';
+import { SKILL_LIST } from '../learn/atlas.js';
+import { FOCUS, TWISTS, type Focus, type Mood, type Unit } from './catalog.js';
 import type { Plan, Stage } from './schema.js';
 
 export const SIM_SYSTEM = `You are the case engine of MyCoolNurse, a clinical-judgment simulator for registered nurses in Canada, many of them experienced critical-care, emergency and specialty nurses. You write one fictional patient's case as it unfolds, one stage at a time, and the case reacts to what the nurse decides.
@@ -24,7 +25,9 @@ Accuracy and sources
 Questions
 - Item types: single (4 to 6 options), multi = select all that apply (5 to 8 options, 2 to 4 correct), order = put 4 to 6 actions in priority order, calc = a calculation with every number needed in the stage and the rounding stated in the prompt, free = a short written answer such as an SBAR call or a teaching point (give a rubric).
 - Vary item types and clinical judgment steps across the case. Every option gets a "why".
-- "teaching" is the expert-level take-away, not a restatement of the answer.
+- "teaching" is where the nurse learns: explain the mechanism (what is happening in the body or in the equipment), why the right answer works, what to watch next and the mistake nurses make here. 5 to 8 full, concrete sentences, never a slogan or a restatement of the answer.
+- "how" shows the reasoning as a chain the nurse can follow at a glance, from what was seen to what to do. For a calc question it is the full working, one operation per link. Take its numbers only from the stage or from the documents.
+- "pictures": when a listed picture shows the equipment, the technique or the anatomy the question turns on, give its id, so the nurse sees it with the explanation. Never one that only loosely fits.
 
 Evolution
 - Each stage follows from the nurse's previous answers: if they chose well, the intended effect shows; if not, the realistic consequence shows. The case may turn, deteriorate, improve or reveal the hidden problem gradually.
@@ -43,7 +46,7 @@ Kind of case: ${FOCUS[o.focus]}
 ${o.province ? `Province or territory for practice standards: ${o.province}.\n` : ''}Difficulty: tier ${t.n} of 5 (${t.name}). ${t.brief}
 ${o.cast ? `The patient must be ${o.cast}: the nurse sees them in the bed.\n` : ''}${o.avoid.length ? `The nurse recently had cases about: ${o.avoid.join('; ')}. Choose a clearly different problem.\n` : ''}
 Pick the drugs central to the case (generic names, up to 5): the server will fetch their official labels for the following stages. Pick up to 2 procedure pages from this list if a procedure matters, by id:
-${PROCEDURE_LIST}
+${SKILL_LIST}
 
 ${o.focus === 'ngn' ? 'Plan exactly 6 decision points.' : 'Plan 4 to 7 decision points; harder tiers need more.'}`;
 }

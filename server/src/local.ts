@@ -12,7 +12,7 @@ import { FakeUsers } from './users.js';
 import { answer } from './ai/engine.js';
 import { mockAnswer, mockJson } from './ai/mock.js';
 import { completeJson } from './ai/json.js';
-import { runJob } from './routes/sim.js';
+import { runBackground } from './jobs.js';
 import { connect, disconnect, announce } from './routes/rooms.js';
 import { callerFrom } from './auth.js';
 import type { Deps } from './http.js';
@@ -20,10 +20,10 @@ import type { Deps } from './http.js';
 process.env.DEV_AUTH = '1';
 const mock = process.env.MOCK_LLM === '1';
 const sockets = new Map<string, WebSocket>();
-// Locally a case's AI job runs in this process, after the reply.
+// Locally an AI job runs in this process, after the reply.
 const deps: Deps = {
   store: new MemoryStore(), users: new FakeUsers(), answer: mock ? mockAnswer : answer, json: mock ? mockJson : completeJson,
-  defer: async (id) => { setTimeout(() => void runJob(deps, id)); },
+  defer: async (id) => { setTimeout(() => void runBackground(deps, id)); },
   push: async (ids, payload) => {
     const gone: string[] = [];
     for (const id of ids) { const s = sockets.get(id); if (s && s.readyState === s.OPEN) s.send(payload); else gone.push(id); }

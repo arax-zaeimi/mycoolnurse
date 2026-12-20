@@ -1,4 +1,5 @@
 import { MOODS, TWISTS, type Mood } from './catalog.js';
+import { quoted, type TextDoc } from '../evidence.js';
 
 // The shapes the AI must return for a simulated case, and the checks the server runs on
 // them. The answer key stays on the server: the app gets a stage without it, and gets the
@@ -45,7 +46,9 @@ export const STAGE_SCHEMA = obj({
     correct: { ...arr(int), description: 'single: [index]; multi: every correct index; order: indices in the correct order; calc and free: []' },
     calc: nullable(obj({ answer: num, unit: str, tolerance: { ...num, description: 'Accepted difference from the answer' } })),
     rubric: { ...str, description: 'free: what a complete answer must contain; otherwise ""' },
-    teaching: { ...str, description: 'The key teaching point, at the level of an experienced nurse' },
+    teaching: { ...str, description: 'The full explanation, 5 to 8 sentences: the mechanism, why the answer works, what to watch next, the common mistake' },
+    how: { ...arr(obj({ label: { ...str, description: '1 to 5 words' }, text: { ...str, description: 'One sentence' } })), description: 'The reasoning as a chain of 3 to 5 links, each leading to the next; for calc, the working' },
+    pictures: { ...arr(str), description: 'Up to 3 ids of pictures listed in the documents that show exactly what the explanation is about; [] if none fits' },
     evidence,
     expected_seconds: { ...int, description: 'How long an expert nurse needs to answer' },
   })),
@@ -92,7 +95,7 @@ export interface Question {
   type: QType; prompt: string; ncjmm: (typeof NCJMM)[number];
   options: { text: string; why: string }[]; correct: number[];
   calc: { answer: number; unit: string; tolerance: number } | null;
-  rubric: string; teaching: string; evidence: Cite[]; expected_seconds: number;
+  rubric: string; teaching: string; how: { label: string; text: string }[]; pictures: string[]; evidence: Cite[]; expected_seconds: number;
 }
 export interface Debrief { outcome: string; summary: string; strengths: string[]; gaps: string[]; pearls: string[]; evidence: Cite[] }
 export interface Stage {
@@ -122,7 +125,7 @@ export function cleanPlan(x: unknown): Plan | null {
       code_status: s(p.patient.code_status, 80) || 'Full code', background: s(p.patient.background, 600),
     },
     drugs: list(p.drugs, (d) => s(d, 60).toLowerCase() || null, 5),
-    procedures: list(p.procedures, (d) => s(d, 40) || null, 2),
+    procedures: list(p.procedures, (d) => s(d, 120) || null, 2),
     stages_planned: Math.min(8, Math.max(3, Math.round(Number(p.stages_planned)) || 5)),
   };
 }
@@ -150,7 +153,9 @@ export function cleanStage(x: unknown): Stage | null {
     if (usable) {
       stage.question = {
         type, prompt: s(q.prompt, 1200), ncjmm: pick(q.ncjmm, NCJMM, 'Take action'), options, correct: [...new Set(correct)].length === correct.length ? correct : [...new Set(correct)],
-        calc, rubric: s(q.rubric, 1500), teaching: s(q.teaching, 1200), evidence: cites(q.evidence), expected_seconds: Number(q.expected_seconds) || 60,
+        calc, rubric: s(q.rubric, 1500), teaching: s(q.teaching, 2400),
+        how: list(q.how, (h) => { const v = h as { label: string; text: string }; return s(v?.text) ? { label: s(v.label, 60), text: s(v.text, 300) } : null; }, 6),
+        pictures: list(q.pictures, (p) => s(p, 120) || null, 3), evidence: cites(q.evidence), expected_seconds: Number(q.expected_seconds) || 60,
       };
     }
   }
@@ -229,16 +234,9 @@ export function publicStage(st: Stage) {
   };
 }
 
-const squash = (t: string) => t.toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
-
 /** Keeps only quotes that really appear in the cited document, with its title and link. */
-export function verifyCites(list: Cite[], docs: { title: string; url: string; text: string }[]) {
-  const out: { title: string; url: string; quote: string }[] = [];
-  for (const c of list) {
-    const d = docs[c.source - 1];
-    if (d && c.quote.length >= 12 && squash(d.text).includes(squash(c.quote))) out.push({ title: d.title, url: d.url, quote: c.quote });
-  }
-  return out;
+export function verifyCites(list: Cite[], docs: TextDoc[]) {
+  return list.flatMap((c) => { const d = docs[c.source - 1]; return quoted(d, c.quote) ? [{ title: d.title, url: d.url, quote: c.quote }] : []; });
 }
 
 /** A shift plan the app can follow: known moods and twists only, sensible lengths. */

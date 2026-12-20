@@ -58,7 +58,8 @@
   .home .motd { margin-bottom: 8px; padding-block: 4px; }
   .home .home-actions { gap: 10px; }
   .home .btn.big { padding: 12px 18px; font-size: 19px; }
-  .home .learn-tiles { grid-template-columns: repeat(4, 1fr); }
+  .home .learn-tiles { grid-template-columns: repeat(5, 1fr); }
+  .home .learn-tiles .learn-tile:nth-child(n) { grid-column: auto; }
   .home .learn-tile { padding-inline: 4px; }
 }
 

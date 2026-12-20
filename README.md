@@ -22,12 +22,13 @@ Shifts, NCLEX case studies and standards cases are written live by the AI on the
 | --- | --- |
 | **Home** | Nova, the mascot (tap her!), your level/XP, *Tonight's buddy*, the three game modes and the learning hub. |
 | **Pick your unit** | ICU · CCU · ER · Hemodialysis · Mental Health · Med‑Surg · L&D · Pediatrics · OR/PACU · Oncology, and a focus: *Clinical judgment* or *Pharmacology & calcs*. |
-| **Shift (live cases)** | No prebuilt cases: the AI writes each patient live. You get a handover (SBAR), then several decision points, each with new vitals, labs, ABGs, rhythms, orders or MAR entries and a question: single best answer, select all that apply, priority ordering, a dose or infusion calculation, or a written answer such as an SBAR call (graded by the AI against a rubric). The patient improves or deteriorates from what you chose. After each answer: what was right and why for every option, the take-away, and the exact lines from the official sources behind it. The case ends with a debrief (outcome, what was going on, strengths, gaps, clinical pearls). See [Live cases](#live-cases). |
+| **Shift (live cases)** | No prebuilt cases: the AI writes each patient live. You get a handover (SBAR), then several decision points, each with new vitals, labs, ABGs, rhythms, orders or MAR entries and a question: single best answer, select all that apply, priority ordering, a dose or infusion calculation, or a written answer such as an SBAR call (graded by the AI against a rubric). The patient improves or deteriorates from what you chose. Rhythms are drawn as ECG strips and vitals as trend charts. After each answer: what was right and why for every option, how it fits together as a flow, photos of the equipment, the take-away, a button for a full illustrated guide, and the exact lines from the official sources behind it. The case ends with a debrief (outcome, what was going on, strengths, gaps, clinical pearls). See [Live cases](#live-cases). |
 | **Suffix Smash** | 45-second arcade round: a drug name drops in, and you smash its family (‑olol, ‑pril, ‑sartan, ‑prazole…). |
 | **Med Squad** | Quick-reference cards for 39 medications, each linking to the drug's official label. |
 | **Drug Library** | Every human drug marketed in Canada (1,841 ingredient sets from 11,515 Health Canada products), searchable by name, brand or class. 212 of them have in-depth pages built ahead of time, with filters for unit, ISMP high-alert and boxed warnings: the official label, Canadian products and DINs, label-sourced interactions and sources. Every other drug opens a live page from the official databases. |
 | **Unit Academy** | For nurses moving to a new unit, starting with **ICU** and **Cardiology/CCU**. Each unit has lessons (cards, nursing-priority questions, put-the-steps-in-order drills and sort-it games), a *Class match* game built from the FDA drug classes of the unit's drugs, and a timed *First shift* challenge with 3 lives. Every lesson step links to the official page it was written from. |
-| **Ask Nova** | An AI tutor button on Academy lessons and drug pages. It answers only from the official pages and labels behind what's on screen, with quotes. It runs on the MyCoolNurse server, which holds the AI keys; the admin picks Claude or OpenAI and the model. Off when there is no server. |
+| **Skills & Equipment** | 100 pages of photos, diagrams and videos: IV lines and pumps, chest tubes, injections, catheters, airway, vital signs, and how the body works. Each page opens the real pictures, or an AI-made illustrated guide. |
+| **Ask Nova** | An AI tutor button on Academy lessons and drug pages. A short answer comes first, then an [illustrated guide](#illustrated-guides). It answers only from the official pages and labels behind what's on screen, with quotes. It runs on the MyCoolNurse server, which holds the AI keys; the admin picks Claude or OpenAI and the model. Off when there is no server. |
 | **Live search** | If the library doesn't have a drug, the app looks it up live in official databases (RxNorm, the FDA label, Health Canada's DPD and MedlinePlus) and shows the result on the same page. |
 | **Interaction checker** | Pick any two drugs. It reads both FDA labels live and quotes every sentence where one names the other or its class, tagged by the label's own wording (contraindicated, avoid, serious, monitor). |
 | **Standards** | Medication standards from every Canadian nursing regulator (CNO, OIIQ, BCCNM, CRNA, CRNS, CRNM, CNNB, NSNMR, PEICNM, NLCN, CNNN, YRNA), the CNA Code of Ethics, the ISMP Canada high-alert list, and a live standards case for the chosen province, grounded in that regulator's pages. |
@@ -54,6 +55,30 @@ The shift, the NCLEX case studies and the standards cases all run on one engine 
 | 5 | Expert | Rapid multi-organ deterioration, look-alike syndromes, ventilator and CRRT troubleshooting, escalation under pressure |
 
 Nurses pick a starting point the first time (student to expert); Settings → *Case level* changes it.
+
+## Illustrated guides
+
+Any drug, skill, case decision or question to Nova can become an illustrated guide, made on demand for the nurse's level ([server/src/learn/](server/src/learn/), [server/src/routes/learn.ts](server/src/routes/learn.ts)): step-by-step photos, cause-and-effect flows, range charts, ECG strips, tables, worked calculations, videos, common mistakes and a short quiz.
+
+**Nothing is assumed.** The AI may only use the official text the server gives it:
+
+1. The server collects the sources: FDA labels, textbook pages, MedlinePlus, regulator pages.
+2. The AI writes each statement with the exact quote that proves it, and picks pictures from the atlas by id. It never makes a picture or a link.
+3. Code checks that each quote is really in the source and that the statement's numbers are in the quote.
+4. A second AI call checks that each quote supports its statement. Anything unproven is dropped; if this check can't run, no guide is shown.
+5. The guide lists its sources and says what they do not cover.
+
+Photos are real and openly licensed. Charts, flows and ECG strips are drawn by the app; the strips are labelled as schematic.
+
+### Reusing AI content
+
+A guide is saved and opens at once for the next nurse who needs the same topic at the same level. Live cases are reused too, but a nurse never gets the same case twice, and a step is reused only when the case has gone exactly the same way. Saved content:
+
+- expires after 30 days (adjustable), so it is made again from current sources;
+- is keyed by the model and `CONTENT_VERSION` ([server/src/cache.ts](server/src/cache.ts)): raise the version when the prompts or checks change;
+- is removed at once when a nurse reports it as wrong, unsafe or outdated.
+
+*App & features* in the dashboard turns reuse off; *Budget & spend* shows what it saved.
 
 ## Co-op shifts
 
@@ -112,7 +137,10 @@ Every clinical fact in the app comes from one of these, and the app links to it:
 | Ethics | [CNA Code of Ethics for Nurses (2025)](https://cna-aiic.ca/en/nursing/regulated-nursing-in-canada/nursing-ethics/2025-coe) |
 | NCLEX-RN | NCSBN, [2026 NCLEX-RN Test Plan](https://www.ncsbn.org/files/2026_rn_test-plan.pdf) |
 | ASA in a heart attack | [Heart & Stroke Foundation of Canada](https://www.heartandstroke.ca/heart-disease/conditions/heart-attack) |
-| Live cases: procedures | [Clinical Procedures for Safer Patient Care](https://opentextbc.ca/clinicalskills/) (BCcampus open textbook, CC BY 4.0), the pages listed in [server/src/sim/catalog.ts](server/src/sim/catalog.ts) |
+| Procedures, photos and diagrams | BCcampus open textbooks, all CC BY 4.0: [Clinical Procedures for Safer Patient Care](https://opentextbc.ca/clinicalskills/), [Vital Sign Measurement Across the Lifespan](https://opentextbc.ca/vitalsignmeasurement/) and [Concepts of Biology](https://opentextbc.ca/biology/), 1st Canadian Edition. Pictures are resized; each one links to its page |
+| Skill videos | Thompson Rivers University, School of Nursing, and the videos those textbooks link to. They play from their makers' sites |
+| Conditions and tests in guides | NLM [MedlinePlus](https://medlineplus.gov/) |
+| Label pictures | [DailyMed](https://dailymed.nlm.nih.gov/), from the same label the text comes from |
 | Live cases: drugs and standards | The same FDA labels and regulator pages as above, fetched by the server for each case |
 | Unit Academy lessons | [NHLBI (NIH) health topics](https://www.nhlbi.nih.gov/health) (cardiac cath, arrhythmias, AF, heart attack, heart failure, cardiogenic shock, pacemakers, defibrillators, cardiac arrest, ventilator, ARDS), [CDC: About sepsis](https://www.cdc.gov/sepsis/about/index.html), [CACCN Standards for Critical Care Nursing Practice](https://www.caccn.ca/standards-for-critical-care-nursing-practice). Each step names its page in [src/data/academy.ts](src/data/academy.ts). |
 
@@ -126,6 +154,10 @@ Things to know:
 - **Copyrighted textbooks are not used.** *Pharmacology Made Incredibly Easy!*, *Davis's Canadian Drug Guide for Nurses*, *Perry & Potter's Canadian Clinical Nursing Skills and Techniques* and *Critical Care Nursing Made Incredibly Easy!* are commercial books: their text can't be put in the app or sent to the AI. The drug facts they cover come from the official labels; *Clinical Procedures for Safer Patient Care* is openly licensed and is used.
 - **Regulator PDFs can't ground a case.** The server reads web pages, not PDFs, so for provinces whose standards are only PDFs the standards case uses the regulator's site page and fewer quotes match.
 - **Academy sources are mostly patient-level pages.** NHLBI and CDC pages are official but written for the public; the lessons stay within what they say. CACCN's standards are copyrighted, so the app links to them rather than quoting them.
+
+## Rebuilding the picture atlas
+
+`public/atlas/` (pictures and their list) and `server/src/data/atlas-text.json` (the text guides quote) come from the textbooks' own downloads. The steps are at the top of [scripts/build-atlas.mjs](scripts/build-atlas.mjs); the pages are listed in [scripts/atlas-chapters.mjs](scripts/atlas-chapters.mjs), and [scripts/atlas-hires.py](scripts/atlas-hires.py) swaps in full-size pictures from the PDF.
 
 ## Rebuilding the Drug Library
 
@@ -166,7 +198,7 @@ The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Ad
 - **Live cases** run on `POST /sim/start`, `/sim/next` and `/sim/answer`. A case in progress, with its answer keys, is kept in DynamoDB for six hours. Every AI call counts toward per-minute and per-day limits (guests and signed-in nurses separately).
   Writing a case, writing a step and grading a written answer can take longer than the HTTP API's 30-second limit on a large model, so that work runs in the background: the function invokes itself asynchronously (`lambda:InvokeFunction` on its own ARN; timeout 300 s; no automatic retries), the route answers `{ pending: true }`, and the app checks `POST /sim/poll` every 2 seconds. Each AI call in a job gets up to 4 minutes. If an AI call fails, the engine's error message is shown to the nurse in small print, so an admin can fix the engine settings. Messages about a rejected key are not shown.
 - **Ask Nova** sends the question and the lesson's official source links to the server. The server fetches only allowlisted official sites (`server/src/sources.ts`), asks the chosen AI to answer from that text, and checks every quote against it. Per-minute and per-day limits apply to guests and signed-in nurses separately.
-- **AI budget.** Every AI call is checked against the caps *before* it runs ([server/src/budget.ts](server/src/budget.ts)): a daily and a monthly cap for all AI, a daily cap per feature (Nova, cases, shift director, moderation, admin tests), and a daily cap per signed-in nurse and per guest device. Past the warning line (default 80%) a cheaper *saver model* can take over; at a cap that feature pauses until the day (UTC) or month resets, and the app says so. Spend is counted from token usage and the model prices on the AI engine page, so a model with no price counts as $0: the dashboard warns about those.
+- **AI budget.** Every AI call is checked against the caps *before* it runs ([server/src/budget.ts](server/src/budget.ts)): a daily and a monthly cap for all AI, a daily cap per feature (Nova, guides, cases, shift director, moderation, admin tests), and a daily cap per signed-in nurse and per guest device. Past the warning line (default 80%) a cheaper *saver model* can take over; at a cap that feature pauses until the day (UTC) or month resets, and the app says so. Spend is counted from token usage and the model prices on the AI engine page, so a model with no price counts as $0: the dashboard warns about those.
 - **Logs and metrics.** Errors, slow requests (over 3 s), every AI call (model, tokens, cost, time), moderation, admin actions (with what changed) and the app's own crash reports and load times go to a log in DynamoDB, kept for 30 days (adjustable). Requests are counted per route and hour. Every log line is also printed as JSON to CloudWatch.
 - **Admin dashboard** (`/admin.html`, admins only; works on a phone too):
   - *Overview*: alerts (budget, maintenance, unpriced models, missing keys, error spikes), requests, errors, response time and app load time over 24 hours, AI spend against the caps, open co-op shifts and reports, and switches for every feature. Refreshes itself.
@@ -251,30 +283,36 @@ src/                       the game (browser)
   library/                 Drug Library data: data.ts (load), search.ts, live.ts (official APIs),
                            interactions.ts (the checker)
   net/                     the server: api.ts (config, sign-in, requests), cognito.ts (accounts), sync.ts (progress),
-                           content.ts (admin-added lessons), tutor.ts (Nova), sim.ts (live cases),
+                           content.ts (admin-added lessons), tutor.ts (Nova), learn.ts (guides, the atlas), sim.ts (live cases),
                            room.ts (co-op: rooms and the live feed), status.ts (switches, crash and load reports)
   ui/                      screens: screens.ts (home, units, squad, settings), sim.ts (a live case in the ward),
                            library.ts, academy.ts, learn.ts (Standards, NCLEX), tutor.ts (Ask Nova),
                            ward.ts (the 3D unit, solo or co-op), coop.ts (co-op lobby), coopHud.ts (team strip,
-                           chat, voice, help calls), flag.ts (report a problem), invite.ts, signin.ts (sign-in sheet),
+                           chat, voice, help calls), flag.ts (report a problem), invite.ts,
+                           guide.ts (illustrated guides), visuals.ts (photos, flows, charts, tables, videos), ecg.ts (rhythm
+                           strips), skills.ts (Skills & Equipment), signin.ts (sign-in sheet),
                            and helpers: router.ts, dom.ts, html.ts (esc), quiz.ts, buddy.ts
-  styles/                  game.css, learn.css, academy.css, sim.css, ward.css, coop.css
+  styles/                  game.css, learn.css, academy.css, sim.css, ward.css, coop.css, lesson.css (guides, skills)
   admin/                   the admin dashboard (admin.html): main.ts (shell, engine, content, nurses),
                            ops.ts (overview, budget, rooms, moderation, reports, log, performance), kit.ts (charts)
 test/                      tests for the game's logic (npm test)
-scripts/                   build-library.mjs, build-catalog.mjs, formulary.mjs
+scripts/                   build-library.mjs, build-catalog.mjs, formulary.mjs, build-atlas.mjs, atlas-chapters.mjs, atlas-hires.py
 public/library/            generated drug data
+public/atlas/              generated textbook pictures
 
 server/                    the API (TypeScript; AWS Lambda, or locally)
   src/app.ts               the route table: path, who may call it, handler
-  src/routes/              tutor.ts (POST /ask), sim.ts (live cases), progress.ts, content.ts, admin.ts,
+  src/routes/              tutor.ts (POST /ask), learn.ts (illustrated guides), sim.ts (live cases), progress.ts, content.ts, admin.ts,
                            rooms.ts (co-op shifts), flags.ts (content reports), ops.ts (health, logs, spend, moderation)
   src/budget.ts            AI spend: caps checked before each call, the saver model, spend counters
   src/moderation.ts        the word list, the AI check, strikes, mutes and bans
   src/obs.ts               the log and per-route metrics
+  src/learn/               atlas.ts (textbook pages and pictures), schema.ts (guide shape and its checks), prompt.ts
+  src/evidence.ts          quote and number checks
+  src/cache.ts, jobs.ts    reusing AI content; background work
   src/sim/                 levels.ts (tiers and the adaptive rule), schema.ts (case shapes, grading,
                            quote checks), prompt.ts (the case engine's instructions), catalog.ts (units,
-                           focuses, open-textbook pages)
+                           focuses)
   src/ai/                  engine.ts (pick Claude or OpenAI), claude.ts, openai.ts, json.ts (structured
                            JSON from either), prompt.ts (Nova's instructions), mock.ts (local testing)
   src/sources.ts           which official sites Nova may read, and reading them
