@@ -5,13 +5,13 @@ import { route } from '../src/app.js';
 import type { Req, Deps } from '../src/http.js';
 import { MemoryStore } from '../src/store.js';
 import { FakeUsers } from '../src/users.js';
-import { clearSettingsCache } from '../src/settings.js';
+import { clearSettingsCache, DEFAULT_SETTINGS } from '../src/settings.js';
 import { mockAnswer, mockJson } from '../src/ai/mock.js';
 import type { JsonAsk } from '../src/ai/json.js';
 import { runBackground } from '../src/jobs.js';
 import { quoted, numbersHold } from '../src/evidence.js';
-import { rankLabels } from '../src/sources.js';
-import { PAGES, pageDoc, picture, pagesForRoutes } from '../src/learn/atlas.js';
+import { rankLabels, isOfficialUrl, fetchTopic } from '../src/sources.js';
+import { PAGES, pageDoc, picture, pagesForRoutes, WEB_IDS, webUrl } from '../src/learn/atlas.js';
 import { cleanLesson, claimsOf, tidy, work } from '../src/learn/schema.js';
 
 process.env.DEV_AUTH = '1';
@@ -224,4 +224,29 @@ test('a guide about a case question is only for after it is answered', async () 
   await call('/sim/answer', { id: c.id, device: 'd1', answer: { choice: n.stage.question.options.indexOf(RIGHT) } });
   assert.equal((await call('/learn', { kind: 'case', simId: c.id, turn: 0, device: 'someone-else' })).status, 400);
   assert.ok(((await guide({ kind: 'case', simId: c.id, turn: 0 })).body as Body).lesson.blocks.length);
+});
+
+test("a guest's daily cap stops the next guide, never one that has started", async () => {
+  await deps.store.putSettings({ ...DEFAULT_SETTINGS, guestDailyUsd: 0.0001, prices: { 'claude-haiku-5-5': { input: 1, output: 1 } } });
+  clearSettingsCache();
+  const first = await guide({ kind: 'skill', page: PAGE });
+  assert.ok((first.body as Body).lesson, JSON.stringify(first.body));
+  assert.ok(asked.includes('learn_check'));
+  assert.equal(((await guide({ kind: 'ask', q: 'What is a chest tube for?' })).body as Body).error, 'guest_daily_limit');
+});
+
+test('official web pages are all on allowed sites, and unknown ids are refused', () => {
+  for (const id of WEB_IDS) assert.ok(isOfficialUrl(webUrl(id)!), id);
+  assert.equal(webUrl('not-a-page'), undefined);
+  assert.equal(webUrl('constructor'), undefined);
+});
+
+test('a long health topic falls back to its shorter name', async () => {
+  const before = globalThis.fetch, terms: string[] = [];
+  globalThis.fetch = (async (u: string) => {
+    const term = new URL(u).searchParams.get('term')!; terms.push(term);
+    return new Response(term === 'atrial fibrillation' ? `<document rank="0" url="https://medlineplus.gov/atrialfibrillation.html"><content name="title">Atrial Fibrillation</content><content name="FullSummary">${'An irregular heartbeat. '.repeat(20)}</content></document>` : '<list></list>');
+  }) as typeof fetch;
+  try { assert.match((await fetchTopic('atrial fibrillation on telemetry'))!.title, /^Atrial Fibrillation/); } finally { globalThis.fetch = before; }
+  assert.deepEqual(terms, ['atrial fibrillation on telemetry', 'atrial fibrillation on', 'atrial fibrillation']);
 });

@@ -47,3 +47,33 @@ const ROUTE_PAGES: [RegExp, RegExp][] = [
   [/TOPICAL|TRANSDERMAL/i, /^administering-topical/],
 ];
 export const pagesForRoutes = (routes: string[]) => [...new Set(ROUTE_PAGES.filter(([r]) => routes.some((x) => r.test(x))).flatMap(([, id]) => PAGES.filter((p) => id.test(p.id)).map((p) => p.id)))].slice(0, 2);
+
+/** Official pages (NHLBI and CDC) on subjects the textbooks do not cover, read from their sites. The Academy teaches from them too. */
+const NHLBI = 'https://www.nhlbi.nih.gov/health/';
+const WEB: Record<string, [string, string]> = {
+  'cath-preparing': [NHLBI + 'cardiac-catheterization/preparing', 'Preparing for a cardiac catheterization'],
+  'cath-during': [NHLBI + 'cardiac-catheterization/during', 'During cardiac catheterization'],
+  'cath-recovery': [NHLBI + 'cardiac-catheterization/recovery', 'Recovering from a cardiac catheterization'],
+  'arrhythmia-types': [NHLBI + 'arrhythmias/types', 'Arrhythmias: types'],
+  'af-treatment': [NHLBI + 'atrial-fibrillation/treatment', 'Atrial fibrillation: treatment'],
+  'heart-attack-symptoms': [NHLBI + 'heart-attack/symptoms', 'Heart attack: symptoms'],
+  'heart-attack-diagnosis': [NHLBI + 'heart-attack/diagnosis', 'Heart attack: diagnosis'],
+  'heart-attack-treatment': [NHLBI + 'heart-attack/treatment', 'Heart attack: treatment'],
+  'cardiogenic-shock-symptoms': [NHLBI + 'cardiogenic-shock/symptoms', 'Cardiogenic shock: symptoms'],
+  'cardiogenic-shock-treatment': [NHLBI + 'cardiogenic-shock/treatment', 'Cardiogenic shock: treatment'],
+  'heart-failure-symptoms': [NHLBI + 'heart-failure/symptoms', 'Heart failure: symptoms'],
+  'heart-failure-treatment': [NHLBI + 'heart-failure/treatment', 'Heart failure: treatment'],
+  'pacemaker-after': [NHLBI + 'pacemakers/after', 'After getting a pacemaker'],
+  'defibrillators': [NHLBI + 'defibrillators/how-do-defibrillators-work', 'How defibrillators work'],
+  'cardiac-arrest': [NHLBI + 'cardiac-arrest', 'Cardiac arrest'],
+  'heart-surgery-recovery': [NHLBI + 'heart-surgery/recovery', 'Heart surgery: recovery'],
+  'heart-tests': [NHLBI + 'heart-tests', 'Heart tests, including the ECG'],
+  'ventilator': [NHLBI + 'ventilator/what-to-expect', 'Ventilator support: what to expect'],
+  'ventilator-risks': [NHLBI + 'ventilator/risks', 'Risks of being on a ventilator'],
+  'ards-symptoms': [NHLBI + 'ards/symptoms', 'ARDS: symptoms'],
+  'ards-treatment': [NHLBI + 'ards/treatment', 'ARDS: treatment'],
+  'sepsis': ['https://www.cdc.gov/sepsis/about/index.html', 'Sepsis (CDC)'],
+};
+export const WEB_IDS = Object.keys(WEB);
+export const webUrl = (id: string): string | undefined => (Object.hasOwn(WEB, id) ? WEB[id][0] : undefined);
+export const WEB_LIST = WEB_IDS.map((id) => `${id}: ${WEB[id][1]}`).join('\n');

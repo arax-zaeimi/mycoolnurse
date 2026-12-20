@@ -41,16 +41,17 @@ export const pastWarning = (s: Settings, n: SpendNow) =>
 
 /**
  * Checks the caps before an AI call. `who` is "u:<sub>" for a signed-in nurse, "d:<device>" for a
- * guest, or "" for the server's own work. Admin calls (the model comparison) skip the per-person caps.
+ * guest, or "" for the server's own work. `personal: false` skips the per-person caps: for admin calls
+ * (the model comparison), and for the later calls of work that has already been started and paid for.
  */
-export async function checkBudget(store: Store, s: Settings, feature: Feature, who: string, admin = false): Promise<SpendNow> {
+export async function checkBudget(store: Store, s: Settings, feature: Feature, who: string, admin = false, personal = !admin): Promise<SpendNow> {
   const n = await spendNow(store, feature, who);
   if (s.maintenance && !admin) throw new BudgetError('maintenance');
   if (s.budgetMonthlyUsd > 0 && n.month >= s.budgetMonthlyUsd) throw new BudgetError('monthly');
   if (s.budgetDailyUsd > 0 && n.day >= s.budgetDailyUsd) throw new BudgetError('daily');
   if (s.featureDailyUsd[feature] > 0 && n.feature >= s.featureDailyUsd[feature]) throw new BudgetError('feature');
-  if (!admin && who.startsWith('u:') && s.userDailyUsd > 0 && n.who >= s.userDailyUsd) throw new BudgetError('user');
-  if (!admin && who.startsWith('d:') && s.guestDailyUsd > 0 && n.who >= s.guestDailyUsd) throw new BudgetError('guest');
+  if (personal && who.startsWith('u:') && s.userDailyUsd > 0 && n.who >= s.userDailyUsd) throw new BudgetError('user');
+  if (personal && who.startsWith('d:') && s.guestDailyUsd > 0 && n.who >= s.guestDailyUsd) throw new BudgetError('guest');
   return n;
 }
 
@@ -114,10 +115,10 @@ export const BUDGET_CODES: Record<BudgetError['scope'], string> = {
  * and records the cost (or the failure). The call gets the engine to use.
  */
 export async function metered<T extends { provider: string; model: string; usage: { input: number; output: number }; ms: number }>(
-  store: Store, s: Settings, o: { feature: Feature; who: string; engine: EngineChoice; admin?: boolean },
+  store: Store, s: Settings, o: { feature: Feature; who: string; engine: EngineChoice; admin?: boolean; personal?: boolean },
   run: (e: EngineChoice) => Promise<T>,
 ): Promise<T> {
-  const n = await checkBudget(store, s, o.feature, o.who, o.admin);
+  const n = await checkBudget(store, s, o.feature, o.who, o.admin, o.personal);
   const e = withSaver(s, o.engine, n, o.feature);
   const t0 = Date.now();
   try {

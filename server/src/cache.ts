@@ -13,7 +13,7 @@ import type { Store } from './store.js';
 import { day } from './http.js';
 
 /** Raise this when prompts or shapes change in a way that should retire saved content. */
-export const CONTENT_VERSION = 1;
+export const CONTENT_VERSION = 2;
 
 export const keyOf = (...parts: unknown[]) => createHash('sha256').update(JSON.stringify([CONTENT_VERSION, ...parts])).digest('hex').slice(0, 40);
 
