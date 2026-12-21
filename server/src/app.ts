@@ -9,7 +9,7 @@ import { ask } from './routes/tutor.js';
 import { getProgress, putProgress } from './routes/progress.js';
 import { publishedContent, listContent, saveContent, deleteContent } from './routes/content.js';
 import { learn, learnPoll } from './routes/learn.js';
-import { publishedMeds, listMeds, saveMedRoute, deleteMedRoute } from './routes/meds.js';
+import { publishedMeds, listMeds, saveMedRoute, deleteMedRoute, generateMeds, medJobs, medAction } from './routes/meds.js';
 import * as admin from './routes/admin.js';
 import * as sim from './routes/sim.js';
 import * as rooms from './routes/rooms.js';
@@ -67,6 +67,9 @@ const ROUTES: Route[] = [
   { method: 'GET', path: '/admin/meds', access: 'admin', handler: listMeds },
   { method: 'PUT', path: '/admin/meds/:arg', access: 'admin', handler: saveMedRoute },
   { method: 'DELETE', path: '/admin/meds/:arg', access: 'admin', handler: deleteMedRoute },
+  { method: 'POST', path: '/admin/meds/:arg', access: 'admin', handler: medAction },
+  { method: 'POST', path: '/admin/meds-generate', access: 'admin', handler: generateMeds },
+  { method: 'GET', path: '/admin/meds-jobs', access: 'admin', handler: medJobs },
   { method: 'GET', path: '/admin/flags', access: 'admin', handler: flags.list },
   { method: 'POST', path: '/admin/flags/:arg', access: 'admin', handler: flags.review },
   { method: 'GET', path: '/admin/moderation', access: 'admin', handler: ops.moderation },

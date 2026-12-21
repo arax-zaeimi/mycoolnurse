@@ -190,3 +190,31 @@ export async function gatherDocs(urls: string[] = [], drug?: string): Promise<Do
   const docs = await Promise.all([...pages.map(readPage), drug ? fetchLabel(drug) : Promise.resolve(null)]);
   return docs.filter((d): d is Doc => !!d);
 }
+
+const DPD = 'https://health-products.canada.ca/api/drug';
+
+/**
+ * Canadian brand names for a drug, from Health Canada's Drug Product Database: the most common
+ * ones that are not just the generic name with a maker's prefix. Empty when the database does not answer.
+ */
+export async function fetchBrands(name: string): Promise<string[]> {
+  const clean = name.replace(/[^\p{L}\p{N} -]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).toLowerCase();
+  if (clean.length < 3) return [];
+  return (await cached('brands:' + clean, async () => {
+    const found = await get(`${DPD}/activeingredient/?lang=en&type=json&ingredientname=${encodeURIComponent(clean)}`);
+    if (!found.ok) return null;
+    const codes = [...new Set(((await found.json()) as { drug_code?: number }[]).map((r) => r.drug_code).filter((c): c is number => typeof c === 'number'))].slice(0, 12);
+    const counts = new Map<string, number>();
+    for (const code of codes) {
+      const r = await get(`${DPD}/drugproduct/?lang=en&type=json&id=${code}`).catch(() => null);
+      if (!r?.ok) continue;
+      const body = (await r.json().catch(() => null)) as { brand_name?: string } | { brand_name?: string }[] | null;
+      for (const p of Array.isArray(body) ? body : body ? [body] : []) {
+        const b = (p.brand_name || '').trim();
+        if (b && !b.toLowerCase().includes(clean)) counts.set(b, (counts.get(b) || 0) + 1);
+      }
+    }
+    const title = (b: string) => b.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (m) => m.toUpperCase());
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([b]) => title(b));
+  })) || [];
+}

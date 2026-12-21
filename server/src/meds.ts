@@ -28,6 +28,10 @@ export interface MedRecord extends Med {
   reviewedAt?: string;
   /** Why the AI could not prove something, or a note for the next admin. */
   note?: string;
+  /** For a card the AI drafted: each statement and the words in the source that prove it. */
+  proof?: { field: string; text: string; quote: string; url: string }[];
+  /** A newer draft of a card that already exists, waiting for an admin to apply or dismiss it. */
+  proposal?: { card: Med; proof: { field: string; text: string; quote: string; url: string }[]; at: string; note?: string };
 }
 
 /** What the admin list shows: stored cards, and built-in ones nobody has changed. */

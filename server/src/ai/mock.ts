@@ -46,12 +46,30 @@ function mockLesson(docs: JsonDoc[]) {
   };
 }
 
+/** A pretend Med Squad card. It quotes the label like the real one must, plus one claim nobody wrote, which the server must drop. */
+function mockMed(docs: JsonDoc[]) {
+  const lines = docs[0].text.split(/(?<=\.)\s+|\n/).map((x) => x.trim()).filter((x) => x.length > 40 && x.length < 300 && !/\d/.test(x));
+  const claim = (i: number, over: Record<string, unknown> = {}) => ({ text: lines[i], source: 1, quote: lines[i], ...over });
+  const word = lines[5].split(/[^A-Za-z]+/).find((w) => w.length >= 5) || 'drug';
+  return {
+    cls: { text: 'Test class', source: 1, quote: lines[0] }, units: ['icu', 'moon'], shape: 'bag', emoji: '🧪', color1: '#336699', color2: 'blue',
+    nickname: 'The Tester', catchphrase: 'Test me!', hook: 'TEST it twice.',
+    power: claim(1), watch: [claim(2), claim(3), claim(4, { text: 'This sentence is made up and must be dropped.', quote: 'nobody ever wrote this on a label' })],
+    sidekick: null,
+    quiz: { question: 'What do you do first?', right: 'Read the label', wrong: 'Guess', source: 1, quote: lines[6] },
+    conflicts: [{ with: word, level: 'caution', why: 'Needs care.', source: 1, quote: lines[5] }],
+    diagram: { title: 'How it works', steps: [{ label: 'First', text: lines[7], source: 1, quote: lines[7] }, { label: 'Then', text: lines[8], source: 1, quote: lines[8] }] },
+  };
+}
+
 /** Pretend structured replies for the clinical simulation: a short three-question case. */
 export const mockJson: JsonFn = async (_keys, e, a) => {
   const base = { usage: { input: 3000, output: 600 }, provider: e.provider, model: e.model, ms: 200 };
   if (a.name === 'learn_route') return { ...base, data: { drugs: [], pages: ['chest-tube-drainage-systems', 'not-a-page'], web: ['sepsis', 'not-a-page'], topics: [] } };
   if (a.name === 'lesson') return { ...base, usage: { input: 40000, output: 6000 }, data: mockLesson(a.docs) };
   if (a.name === 'learn_check') return { ...base, data: { unsupported: [] } };
+  if (a.name === 'med_card') return { ...base, usage: { input: 30000, output: 2500 }, data: mockMed(a.docs) };
+  if (a.name === 'med_check') return { ...base, data: { unsupported: [] } };
   if (a.name === 'sim_plan') {
     return { ...base, data: {
       title: 'Quiet on the monitor', setting: 'ICU bed 4, night shift, 0300',
