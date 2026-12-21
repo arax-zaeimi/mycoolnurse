@@ -9,12 +9,14 @@ import './styles/sim.css';
 import './styles/ward.css';
 import './styles/coop.css';
 import './styles/lesson.css';
+import './styles/med.css';
 import './styles/big.css'; // last: tablets, laptops, phones held sideways
 import { sfx } from './core/fx';
 import { home } from './ui/screens';
 import { completeSignIn } from './net/api';
 import { startSync } from './net/sync';
 import { ensureMeds } from './net/meds';
+import { mountNovaFab } from './ui/novaFab';
 import { watchErrors, reportLoad } from './net/status';
 
 watchErrors();
@@ -45,5 +47,6 @@ Promise.all([
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     void import('./ui/coop').then((m) => m.coop(home, code.toUpperCase()));
   } else home();
+  mountNovaFab();
   requestAnimationFrame(() => reportLoad());
 });

@@ -1,6 +1,9 @@
 import { go } from './router';
 import { el, $, actions, pick } from './dom';
 import { esc } from './html';
+import { askNova } from './tutor';
+import { askAnything } from './novaFab';
+import { medExtrasHTML } from './medExtras';
 import { quizHTML, answerQuiz } from './quiz';
 import { buddyHTML, ROUTE_LABEL } from './buddy';
 import { setScene, tapAt } from '../engine/gfx';
@@ -74,7 +77,7 @@ export function home() {
       <div class="home-side">
       <button class="motd" data-a="motd" style="--c1:${motd.c1}">
         ${buddyHTML(motd, 's')}
-        <span><small>🌙 Tonight's buddy</small><b>${motd.name}</b><em>${motd.nick}</em></span>
+        <span><small>🌙 Tonight's buddy</small><b>${esc(motd.name)}</b><em>${esc(motd.nick)}</em></span>
         <i>›</i>
       </button>
       <div class="home-actions">
@@ -91,6 +94,7 @@ export function home() {
           <button class="learn-tile lib" data-a="library"><span>📚</span><b>Library</b></button>
           <button class="learn-tile std" data-a="standards"><span>🍁</span><b>Standards</b></button>
           <button class="learn-tile ncl" data-a="nclex"><span>🎓</span><b>NCLEX</b></button>
+          <button class="learn-tile nov" data-a="nova"><span>💬</span><b>Ask Nova</b></button>
         </nav>
       </div>
       </div>
@@ -128,6 +132,7 @@ export function home() {
       library: () => library(home),
       standards: () => standards(home),
       nclex: () => nclex(home),
+      nova: () => askAnything(),
     });
 
     if (!save.name) onboarding(view);
@@ -279,8 +284,8 @@ export function squad(filter = 'all') {
         const mastery = save.meds[m.id]?.mastery ?? 0;
         return `<button class="sq-card${ok ? '' : ' locked'}" data-a="med" data-id="${m.id}" style="--c1:${m.c1};--c2:${m.c2};animation-delay:${k * 35}ms">
           ${buddyHTML(m, 'm', 'happy', !ok)}
-          <b>${ok ? m.name : '???'}</b>
-          <small>${ok ? m.nick : 'Meet on shift'}</small>
+          <b>${ok ? esc(m.name) : '???'}</b>
+          <small>${ok ? esc(m.nick) : 'Meet on shift'}</small>
           <div class="mastery">${stars(mastery, 5)}</div>
         </button>`;
       }).join('');
@@ -330,17 +335,19 @@ export function medDetail(host: HTMLElement, id: string, opts: { force?: boolean
     <div class="med-card pop" style="--c1:${m.c1};--c2:${m.c2}">
       <button class="close" data-a="close" aria-label="Close">✕</button>
       <div class="mc-hero">${buddyHTML(m, 'xl', 'wow')}</div>
-      <small class="nick">${m.nick}</small>
-      <h2>${m.name}</h2>
-      <div class="brand">${m.brand} · ${m.cls}</div>
+      <small class="nick">${esc(m.nick)}</small>
+      <h2>${esc(m.name)}</h2>
+      <div class="brand">${esc(m.brand)} · ${esc(m.cls)}</div>
       <div class="chips"><span>${ROUTE_LABEL[m.shape]}</span>${m.depts.map((d) => `<span>${DEPT[d].emoji} ${UNIT_LABEL[d]}</span>`).join('')}</div>
-      <div class="speech">“${m.says}”</div>
-      <div class="mc-sec"><h4>🦸 Superpower</h4><p>${m.power}</p></div>
-      <div class="mc-sec"><h4>⚠️ Watch out</h4><ul>${m.watch.map((w) => `<li>${w}</li>`).join('')}</ul></div>
-      ${m.sidekick ? `<div class="mc-sec"><h4>🤝 Sidekick</h4><p>${m.sidekick}</p></div>` : ''}
-      <div class="mc-sec hook"><h4>🧠 Memory hook</h4><p>${m.hook}</p></div>
+      <div class="speech">“${esc(m.says)}”</div>
+      <div class="mc-sec"><h4>🦸 Superpower</h4><p>${esc(m.power)}</p></div>
+      <div class="mc-sec"><h4>⚠️ Watch out</h4><ul>${m.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>
+      ${m.sidekick ? `<div class="mc-sec"><h4>🤝 Sidekick</h4><p>${esc(m.sidekick)}</p></div>` : ''}
+      <div class="mc-sec hook"><h4>🧠 Memory hook</h4><p>${esc(m.hook)}</p></div>
+      ${medExtrasHTML(m)}
       ${quizHTML(m, '⚡ QUICK CHECK', 'mini')}
       ${guideButtonHTML(`Teach me ${m.name}`, 'Illustrated: how it works, how to give it, what to watch')}
+      <button class="btn violet wide nova-ask" data-a="nova" type="button">💬 Ask Nova about ${esc(m.name)}</button>
       <button class="btn violet wide label-btn" data-a="label">📖 Official label · Canadian products · interactions</button>
       <div class="mc-mastery"><span>Mastery</span><div class="mastery">${stars(mastery, 5)}</div></div>
     </div>
@@ -352,6 +359,10 @@ export function medDetail(host: HTMLElement, id: string, opts: { force?: boolean
   actions(ov, {
     close,
     guide: () => openGuide({ kind: 'drug', drug: m.lib || m.id }, m.name),
+    nova: () => askNova({
+      title: m.name, drug: m.name.toLowerCase(), urls: (m.sources || []).map((s) => s.url).slice(0, 3),
+      suggestions: ['What should I check before giving it?', 'What are the serious side effects?', `What is the difference between ${m.name} and similar drugs?`],
+    }),
     label: () => (opts.back ? drug(m.lib || m.id, opts.back) : close()),
     quiz: (t) => {
       const ok = answerQuiz(t);
