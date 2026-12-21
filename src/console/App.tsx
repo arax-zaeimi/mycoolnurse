@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, Brain, ClipboardList, CreditCard, Scale, ExternalLink, Wallet, Gauge, Radio, LayoutDashboard, LogOut, Menu, Moon, Pill, ScrollText, Sun, type LucideIcon } from 'lucide-react';
+import { Activity, Brain, ClipboardList, Flag, ShieldAlert, Users, CreditCard, Scale, ExternalLink, Wallet, Gauge, Radio, LayoutDashboard, LogOut, Menu, Moon, Pill, ScrollText, Sun, type LucideIcon } from 'lucide-react';
 import { Button } from '@/console/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/console/components/ui/sheet';
 import { Separator } from '@/console/components/ui/separator';
@@ -19,6 +19,9 @@ import { Budget } from './pages/Budget';
 import { Usage } from './pages/Usage';
 import { Engine } from './pages/Engine';
 import { Compare } from './pages/Compare';
+import { Moderation } from './pages/Moderation';
+import { Flags } from './pages/Flags';
+import { Nurses } from './pages/Nurses';
 
 interface Page { id: string; label: string; icon: LucideIcon; group: string; render: (c: { arg: string; go: (h: string) => void }) => React.ReactNode }
 
@@ -31,6 +34,9 @@ const PAGES: Page[] = [
   { id: 'usage', label: 'Usage by model', icon: CreditCard, group: 'Money', render: () => <Usage /> },
   { id: 'engine', label: 'AI engine', icon: Brain, group: 'AI', render: () => <Engine /> },
   { id: 'compare', label: 'Compare models', icon: Scale, group: 'AI', render: () => <Compare /> },
+  { id: 'moderation', label: 'Moderation', icon: ShieldAlert, group: 'Community', render: () => <Moderation /> },
+  { id: 'flags', label: 'Content reports', icon: Flag, group: 'Community', render: ({ arg, go }) => <Flags arg={arg} go={go} /> },
+  { id: 'users', label: 'Nurses', icon: Users, group: 'Community', render: () => <Nurses /> },
   { id: 'audit', label: 'Audit trail', icon: ClipboardList, group: 'Manage', render: ({ arg }) => <Logs arg={arg} audit /> },
   { id: 'meds', label: 'Med Squad', icon: Pill, group: 'Manage', render: () => <MedSquad /> },
 ];
@@ -40,7 +46,7 @@ interface Health { flags: { open: number }; rooms: { open: number }; spend: { wa
 
 /** Pages still on the classic dashboard, until they move here. */
 const CLASSIC = [
-  ['moderation', 'Moderation'], ['flags', 'Content reports'], ['users', 'Nurses'], ['content', 'Academy content'], ['app', 'App & features'],
+  ['content', 'Academy content'], ['app', 'App & features'],
 ] as const;
 
 function Nav({ page, onGo, email, onSignOut, badges }: { page: string; onGo: (id: string) => void; email: string; onSignOut: () => void; badges: Record<string, { n: string | number; bad?: boolean } | undefined> }) {

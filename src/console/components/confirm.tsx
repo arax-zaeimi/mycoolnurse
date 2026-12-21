@@ -4,8 +4,6 @@ import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/console/components/ui/alert-dialog';
 import { Input } from '@/console/components/ui/input';
 import { Textarea } from '@/console/components/ui/textarea';
-import { cn } from '@/console/lib/utils';
-import { buttonVariants } from '@/console/components/ui/button';
 
 interface Opts { title: string; description?: string; action?: string; destructive?: boolean }
 interface PromptOpts extends Opts { label?: string; placeholder?: string; initial?: string; multiline?: boolean; required?: boolean }
@@ -58,7 +56,7 @@ export function DialogHost({ children }: { children: React.ReactNode }) {
           )}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={blocked} className={cn(o?.destructive && buttonVariants({ variant: 'destructive' }))}
+            <AlertDialogAction disabled={blocked} variant={o?.destructive ? 'destructive' : 'default'}
               onClick={(e) => { if (blocked) { e.preventDefault(); return; } finish(isPrompt ? text.trim() : true); }}>
               {o?.action || (isPrompt ? 'Send' : 'Confirm')}
             </AlertDialogAction>
