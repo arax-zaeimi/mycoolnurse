@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Activity, Brain, ClipboardList, Settings2, Flag, ShieldAlert, Users, CreditCard, Scale, ExternalLink, Wallet, Gauge, Radio, LayoutDashboard, LogOut, Menu, Moon, Pill, ScrollText, Sun, type LucideIcon } from 'lucide-react';
+import { Activity, Brain, ClipboardList, GraduationCap, Settings2, Flag, ShieldAlert, Users, CreditCard, Scale, Wallet, Gauge, Radio, LayoutDashboard, LogOut, Menu, Moon, Pill, ScrollText, Sun, type LucideIcon } from 'lucide-react';
 import { Button } from '@/console/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/console/components/ui/sheet';
-import { Separator } from '@/console/components/ui/separator';
 import { Toaster } from '@/console/components/ui/sonner';
 import { TooltipProvider } from '@/console/components/ui/tooltip';
 import { cn } from '@/console/lib/utils';
@@ -23,6 +22,7 @@ import { Moderation } from './pages/Moderation';
 import { Flags } from './pages/Flags';
 import { Nurses } from './pages/Nurses';
 import { AppSettings } from './pages/AppSettings';
+import { Content } from './pages/Content';
 
 interface Page { id: string; label: string; icon: LucideIcon; group: string; render: (c: { arg: string; go: (h: string) => void }) => React.ReactNode }
 
@@ -39,17 +39,13 @@ const PAGES: Page[] = [
   { id: 'flags', label: 'Content reports', icon: Flag, group: 'Community', render: ({ arg, go }) => <Flags arg={arg} go={go} /> },
   { id: 'users', label: 'Nurses', icon: Users, group: 'Community', render: () => <Nurses /> },
   { id: 'audit', label: 'Audit trail', icon: ClipboardList, group: 'Manage', render: ({ arg }) => <Logs arg={arg} audit /> },
+  { id: 'content', label: 'Academy content', icon: GraduationCap, group: 'Manage', render: () => <Content /> },
   { id: 'app', label: 'App & features', icon: Settings2, group: 'Manage', render: () => <AppSettings /> },
   { id: 'meds', label: 'Med Squad', icon: Pill, group: 'Manage', render: () => <MedSquad /> },
 ];
 const GROUPS = ['Monitor', 'Money', 'AI', 'Community', 'Manage'];
 
 interface Health { flags: { open: number }; rooms: { open: number }; spend: { warning: boolean } }
-
-/** Pages still on the classic dashboard, until they move here. */
-const CLASSIC = [
-  ['content', 'Academy content'],
-] as const;
 
 function Nav({ page, onGo, email, onSignOut, badges }: { page: string; onGo: (id: string) => void; email: string; onSignOut: () => void; badges: Record<string, { n: string | number; bad?: boolean } | undefined> }) {
   return (
@@ -70,13 +66,6 @@ function Nav({ page, onGo, email, onSignOut, badges }: { page: string; onGo: (id
               </button>
             ))}
           </div>
-        ))}
-        <Separator className="my-3" />
-        <div className="px-3 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Classic dashboard</div>
-        {CLASSIC.map(([id, label]) => (
-          <a key={id} href={`admin.html#${id}`} className="flex items-center justify-between rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground">
-            {label}<ExternalLink className="size-3.5 opacity-60" />
-          </a>
         ))}
       </nav>
       <div className="border-t p-3 text-xs">
