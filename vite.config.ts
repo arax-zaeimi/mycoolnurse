@@ -11,8 +11,8 @@ export default defineConfig({
   build: {
     target: 'es2020',
     chunkSizeWarningLimit: 1200,
-    // The game, the classic admin dashboard and the new admin console as separate pages.
-    rollupOptions: { input: { main: 'index.html', admin: 'admin.html', console: 'console.html' } },
+    // The game and the admin console are separate pages.
+    rollupOptions: { input: { main: 'index.html', console: 'console.html' } },
   },
   server: { host: true },
 });

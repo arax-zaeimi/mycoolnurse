@@ -14,7 +14,7 @@ Open the **Network URL** on your phone (same Wi‑Fi) to play it on Android or i
 The game fits phones, tablets and computers. Held upright, a phone gets the phone layout. Anything wider gets the whole window ([src/styles/big.css](src/styles/big.css)): menus turn into grids, Home puts the nurse beside the buttons, and in a case the panel becomes a column on the right so the 3D unit fills the rest ([src/ui/layout.ts](src/ui/layout.ts) decides when).
 Production build: `npm run build` → `dist/`.
 
-Shifts, NCLEX case studies and standards cases are written live by the AI on the server, so they need it (locally: `MOCK_LLM=1` gives a canned case, see [Running it locally](#running-it-locally)). The Drug Library, Academy, Med Squad and Suffix Smash work without it. The server also adds Ask Nova, nurse accounts with saved progress, and the admin dashboard (see [The server](#the-server)).
+Shifts, NCLEX case studies and standards cases are written live by the AI on the server, so they need it (locally: `MOCK_LLM=1` gives a canned case, see [Running it locally](#running-it-locally)). The Drug Library, Academy, Med Squad and Suffix Smash work without it. The server also adds Ask Nova, nurse accounts with saved progress, and the admin console (see [The server](#the-server)).
 
 ## The game
 
@@ -181,7 +181,7 @@ The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Ad
 ## The server
 
 ```
- phone / browser ──► CloudFront + S3          the game and admin.html (static files)
+ phone / browser ──► CloudFront + S3          the game and console.html (static files)
         │
         ├──► Cognito                          accounts: email + password, signed in from the game's own sheet
         │
@@ -203,21 +203,27 @@ The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Ad
 - **AI budget.** Every AI call is checked against the caps *before* it runs ([server/src/budget.ts](server/src/budget.ts)): a daily and a monthly cap for all AI, a daily cap per feature (Nova, guides, cases, shift director, moderation, admin tests), and a daily cap per signed-in nurse and per guest device. Past the warning line (default 80%) a cheaper *saver model* can take over; at a cap that feature pauses until the day (UTC) or month resets, and the app says so. Spend is counted from token usage and the model prices on the AI engine page, so a model with no price counts as $0: the dashboard warns about those. A guide that has started is always finished, so a per-person cap can be passed by the rest of that guide.
 - **Logs and metrics.** Errors, slow requests (over 3 s), every AI call (model, tokens, cost, time), moderation, admin actions (with what changed) and the app's own crash reports and load times go to a log in DynamoDB, kept for 30 days (adjustable). Requests are counted per route and hour. Every log line is also printed as JSON to CloudWatch.
 - **OpenTelemetry and Grafana.** The server sends its logs and traces over OTLP to [Grafana](https://grafana.com) (the free Grafana Cloud plan is enough; see [Grafana](#grafana-logs-and-traces)). Every request is a trace, with spans for each AI call (model, tokens) and each official site it reads. Cost stays low because a trace is only sent when it failed, was slow, had a warning logged in it, or by chance (10%, `TRACE_SAMPLE`), while every log entry is sent. Each entry in the console's *Logs* page names its trace id. Nothing is sent until the connection below is set, and the app works the same without it.
-- **Admin console** (`/console.html`, admins only; phone, tablet and desktop): the new admin, built with React, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [src/console/](src/console/). Pages so far: *Overview*, *Med Squad* (every card with its status; draft cards with the AI from the Drug Library or by name; review a draft next to its proof, edit, publish, hide, or apply/dismiss a newer draft; the auto-publish switch) and *Logs* (filters, live tail, full detail). The rest of the classic dashboard below is linked from its menu and moves over page by page.
-- **Classic admin dashboard** (`/admin.html`, admins only; works on a phone too):
-  - *Overview*: alerts (budget, maintenance, unpriced models, missing keys, error spikes), requests, errors, response time and app load time over 24 hours, AI spend against the caps, open co-op shifts and reports, and switches for every feature. Refreshes itself.
-  - *Live shifts*: co-op shifts open now; read one's log (chat included), message everyone in it, or close it.
-  - *Log*: filter by day, level, kind, text or person; live tail; export. *Audit trail*: who changed what.
-  - *Performance*: response time, slow requests and errors per route over 1, 7 or 14 days; app load times from nurses' browsers.
-  - *Budget & spend*: spend today and this month against the caps, a 30-day projection, spend per feature and day, top spenders, every cap and the saver model, export to CSV, and one button to stop all AI.
-  - *Usage by model*: questions, tokens and estimated cost by model and day.
-  - *AI engine*: Claude or OpenAI, the model (listed live from the provider), effort, answer length, limits, and the prices used for cost estimates. Live cases, the shift director and chat moderation can each use their own model.
-  - *Compare models*: one question to up to four engines side by side, with time, tokens and estimated cost.
-  - *Moderation*: reports from nurses (voice clips play in the page), nurses with strikes, mutes and bans (clear, unmute, ban, unban), the policy (word list only or with AI, strikes to ban, expiry, mute length, extra words) and a box to test a message.
-  - *Content reports*: the review queue for ⚑ reports, by status, with what the nurse saw and a note back to them.
-  - *Nurses*: accounts with their progress; details (30-day AI spend, strikes, today's log); disable, make admin, reset progress, delete.
-  - *Content*: add or edit Academy lessons and units. Every step must cite an https page on an official site; drafts stay hidden until published.
-  - *App & features*: maintenance mode, the home-screen announcement, co-op size and how many shifts may run at once, log retention and detail.
+- **Admin console** (`/console.html`, admins only; phone, tablet and desktop): built with React, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [src/console/](src/console/). Light and dark themes; tables become card lists on phones; destructive actions ask first. The menu groups its pages:
+  - **Monitor**
+    - *Overview*: alerts (budget, maintenance, unpriced models, missing keys, error spikes), requests, errors, response time and app load time over 24 hours, AI spend against the caps, open co-op shifts and reports, and switches for every feature. Refreshes itself.
+    - *Live shifts*: co-op shifts open now; read one's log (chat included), message everyone in it, or close it.
+    - *Logs*: filter by day, level, kind, text or person; live tail; export; each entry's trace id and the Grafana link.
+    - *Performance*: response time, slow requests and errors per route over 1, 7 or 14 days; app load times from nurses' browsers.
+  - **Money**
+    - *Budget & spend*: spend today and this month against the caps, a 30-day projection, spend per feature and day, top spenders, every cap and the saver model, export to CSV, and one button to stop all AI.
+    - *Usage by model*: questions, tokens and estimated cost by model and day.
+  - **AI**
+    - *AI engine*: Claude or OpenAI, the model (listed live from the provider), effort, answer length, limits, and the prices used for cost estimates. Live cases, the shift director and chat moderation can each use their own model.
+    - *Compare models*: one question to up to four engines side by side, with time, tokens and estimated cost.
+  - **Community**
+    - *Moderation*: reports from nurses (voice clips play in the page), nurses with strikes, mutes and bans (clear, unmute, ban, unban), the policy (word list only or with AI, strikes to ban, expiry, mute length, extra words) and a box to test a message.
+    - *Content reports*: the review queue for ⚑ reports, by status, with what the nurse saw and a note back to them.
+    - *Nurses*: accounts with their progress; details (30-day AI spend, strikes, today's log); disable, make admin, reset progress, delete.
+  - **Manage**
+    - *Audit trail*: who changed what.
+    - *Med Squad*: every card with its status; draft cards with the AI from the Drug Library or by name; review a draft next to its proof, edit, publish, hide, or apply/dismiss a newer draft; the auto-publish switch.
+    - *Academy content*: add or edit Academy lessons and units. Every step must cite an https page on an official site; drafts stay hidden until published.
+    - *App & features*: maintenance mode, the home-screen announcement, co-op size and how many shifts may run at once, log retention and detail, and the Grafana link.
 
 ### Running it locally
 
@@ -278,7 +284,7 @@ Notes:
 1. Make a free stack at grafana.com. Under *Connections → OpenTelemetry (OTLP)* it shows the endpoint (like `https://otlp-gateway-prod-us-east-0.grafana.net/otlp`) and makes a token.
 2. Set the two GitHub secrets: `OTLP_ENDPOINT` is that endpoint, `OTLP_AUTH` is the whole header value, `Basic ` followed by the base64 of `<instance id>:<token>` (`[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("<id>:<token>"))` in PowerShell). Run the deploy; the workflow copies them into SSM, where the API reads them within five minutes. They are never in the repo or Terraform state.
 3. The first time, `terraform apply` in `infra/stack` so the API may read the two new parameters (a small IAM change, nothing else).
-4. In the admin console's menu, the *Logs* page shows *Also sent to Grafana* once data flows. Set *Grafana address* under *App & features* in the classic dashboard to get an *Open Grafana* link.
+4. In the admin console's menu, the *Logs* page shows *Also sent to Grafana* once data flows. Set *Grafana address* on the console's *App & features* page to get an *Open Grafana* link.
 
 In Grafana, *Explore* with the Loki data source: `{service_name="mycoolnurse-api"}` for all logs; add `| detected_level="error"` for errors, or a log entry's trace id in a Tempo query to see its spans. To run it on your own computer: `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 npm start` in `server/` with a local collector.
 
@@ -310,9 +316,7 @@ src/                       the game (browser)
                            strips), skills.ts (Skills & Equipment), signin.ts (sign-in sheet),
                            and helpers: router.ts, dom.ts, html.ts (esc), quiz.ts, buddy.ts
   styles/                  game.css, learn.css, academy.css, sim.css, ward.css, coop.css, lesson.css (guides, skills)
-  console/                 the admin console (console.html): React + Tailwind + shadcn/ui; pages/ (Overview, MedSquad, Logs), components/ (med editor, draft dialog), components/ui (shadcn, generated)
-  admin/                   the classic admin dashboard (admin.html): main.ts (shell, engine, content, nurses),
-                           ops.ts (overview, budget, rooms, moderation, reports, log, performance), kit.ts (charts)
+  console/                 the admin console (console.html): React + Tailwind + shadcn/ui; pages/ (one per menu entry), components/ (shared pieces: confirm dialogs, charts, nurse panel, med and lesson editors), components/ui (shadcn, generated), lib/ (formatting, settings, API hooks)
 test/                      tests for the game's logic (npm test)
 scripts/                   build-library.mjs, build-catalog.mjs, formulary.mjs, build-atlas.mjs, atlas-chapters.mjs, atlas-hires.py
 public/library/            generated drug data
