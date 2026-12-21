@@ -13,7 +13,8 @@ AI-made content follows the same rule: every statement carries a quote that `ser
 - Local API without AI keys: in `server/`, set `MOCK_LLM=1` and run `npm start` (:8787), then run the game with `VITE_API_URL=http://localhost:8787`.
 
 ## Admin
-- `src/console/` is the new admin (React, Tailwind v4, shadcn/ui; open `console.html`). `src/admin/` is the classic dashboard, being moved over page by page. The game itself stays plain TypeScript: no React outside `src/console/`.
+- `src/console/` is the admin (React, Tailwind v4, shadcn/ui; open `console.html`), one file per menu entry in `pages/`. The game itself stays plain TypeScript: no React outside `src/console/`.
+- Use the console's `useDialogs()` for confirm and prompt, never `window.confirm`. A page that lists things needs both a table and a phone card list, and any `grid` with `sm:`/`md:` columns needs `grid-cols-1` first (or it widens the phone).
 - Both are mobile-first: every table needs a card list for phones. Check a 390 px wide screen before a PR.
 - Add shadcn components with `npx shadcn@latest add <name>`; they land in `src/console/components/ui/`.
 
