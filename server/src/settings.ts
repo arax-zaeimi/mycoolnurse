@@ -5,7 +5,7 @@ import type { Effort, Provider, EngineChoice } from './ai/types.js';
 export interface Price { input: number; output: number } // US$ per million tokens
 
 /** What an AI call is for: each has its own spend line, daily cap and (some) model. */
-export const FEATURES = ['tutor', 'guide', 'case', 'shift', 'moderation', 'admin'] as const;
+export const FEATURES = ['tutor', 'guide', 'case', 'shift', 'moderation', 'admin', 'meds'] as const;
 export type Feature = (typeof FEATURES)[number];
 export const MOD_MODES = ['ai', 'words', 'off'] as const;
 export type ModMode = (typeof MOD_MODES)[number];
@@ -63,6 +63,8 @@ export interface Settings {
   // ── Saved AI work ──
   /** Reuse guides and cases the AI already made, instead of paying for them again. */
   contentCache: boolean;
+  /** A Med Squad card the AI drafted goes live by itself when every statement is proven and checked. Off: it waits for an admin. */
+  medAutoPublish: boolean;
   /** How long they are kept, in days. */
   cacheDays: number;
 
@@ -117,7 +119,7 @@ export const DEFAULT_SETTINGS: Settings = {
   budgetMonthlyUsd: 60,
   budgetWarnPct: 80,
   saverModel: '',
-  featureDailyUsd: { tutor: 0, guide: 0, case: 0, shift: 0, moderation: 0.5, admin: 0 },
+  featureDailyUsd: { tutor: 0, guide: 0, case: 0, shift: 0, moderation: 0.5, admin: 0, meds: 2 },
   userDailyUsd: 0.75,
   guestDailyUsd: 0.15,
   shiftModel: '',
@@ -129,6 +131,8 @@ export const DEFAULT_SETTINGS: Settings = {
   maxRoomSize: 4,
   maxRooms: 25,
   contentCache: true,
+  /** A Med Squad card the AI drafted goes live by itself when every statement is proven and checked. Off: it waits for an admin. */
+  medAutoPublish: false,
   cacheDays: 30,
   modMode: 'ai',
   strikesToBan: 3,
@@ -184,7 +188,7 @@ export function validateSettings(cur: Settings, patch: Partial<Settings> | Recor
   for (const k of ['saverModel', 'shiftModel', 'modModel'] as const) {
     if (typeof s[k] !== 'string' || (s[k] && !/^[\w.\-:/]{2,80}$/.test(s[k]))) return `${k} looks wrong`;
   }
-  for (const k of ['coopEnabled', 'chatEnabled', 'voiceEnabled', 'flagsEnabled', 'banDisablesAccount', 'maintenance', 'contentCache'] as const) {
+  for (const k of ['coopEnabled', 'chatEnabled', 'voiceEnabled', 'flagsEnabled', 'banDisablesAccount', 'maintenance', 'contentCache', 'medAutoPublish'] as const) {
     if (typeof s[k] !== 'boolean') return `${k} must be true or false`;
   }
   if (!Number.isInteger(s.maxRoomSize) || s.maxRoomSize < 2 || s.maxRoomSize > 6) return 'maxRoomSize must be 2 to 6';

@@ -7,11 +7,11 @@ export { esc };
 export type Provider = 'anthropic' | 'openai';
 export type Effort = 'default' | 'low' | 'medium' | 'high';
 export interface Price { input: number; output: number }
-export const FEATURES = ['tutor', 'case', 'shift', 'moderation', 'admin', 'guide'] as const;
+export const FEATURES = ['tutor', 'case', 'shift', 'moderation', 'admin', 'guide', 'meds'] as const;
 export type Feature = (typeof FEATURES)[number];
-export const FEATURE_LABEL: Record<Feature, string> = { tutor: 'Ask Nova', case: 'Live cases', shift: 'Shift director', moderation: 'Chat moderation', admin: 'Admin tests', guide: 'Illustrated guides' };
+export const FEATURE_LABEL: Record<Feature, string> = { tutor: 'Ask Nova', case: 'Live cases', shift: 'Shift director', moderation: 'Chat moderation', admin: 'Admin tests', guide: 'Illustrated guides', meds: 'Med Squad drafts' };
 /** Categorical slots (validated for the dark card surface #171e52), in fixed order per feature. */
-export const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#8f6ff0'];
+export const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#8f6ff0', '#2fb7c9'];
 export const FEATURE_COLOR: Record<Feature, string> = Object.fromEntries(FEATURES.map((f, i) => [f, SERIES[i]])) as Record<Feature, string>;
 export const STATUS = { good: '#0aac23', warning: '#fbb315', serious: '#f18a59', critical: '#dc3c3d' };
 
