@@ -210,8 +210,9 @@ export async function fetchBrands(name: string): Promise<string[]> {
       if (!r?.ok) continue;
       const body = (await r.json().catch(() => null)) as { brand_name?: string } | { brand_name?: string }[] | null;
       for (const p of Array.isArray(body) ? body : body ? [body] : []) {
-        const b = (p.brand_name || '').trim();
-        if (b && !b.toLowerCase().includes(clean)) counts.set(b, (counts.get(b) || 0) + 1);
+        // "KEFZOL ADD-VANTAGE INJ 1GM/VIAL" is one brand: Kefzol.
+        const b = (p.brand_name || '').trim().split(/\s+/)[0]?.replace(/[^\p{L}\p{N}-]+$/u, '') || '';
+        if (b.length >= 3 && !b.toLowerCase().includes(clean)) counts.set(b, (counts.get(b) || 0) + 1);
       }
     }
     const title = (b: string) => b.toLowerCase().replace(/(^|[\s-])\p{L}/gu, (m) => m.toUpperCase());

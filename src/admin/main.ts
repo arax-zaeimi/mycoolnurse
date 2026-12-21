@@ -47,7 +47,7 @@ async function boot() {
       <div class="brand"><span>✚</span><b>MyCoolNurse</b><small>Admin</small></div>
       <button class="b small menu" id="menu" aria-label="Menu">☰</button>
       <nav>${GROUPS.map(([g, xs]) => `<small class="grp">${g}</small>${xs.map(([k, i, l]) => `<a href="#${k}" data-s="${k}"><span>${i}</span>${l}<em data-badge="${k}" hidden></em></a>`).join('')}`).join('')}</nav>
-      <div class="who"><small>Signed in as</small><b>${esc(u.email)}</b><button class="b small" id="out">Sign out</button><a class="b small" href="./">Open the game ↗</a></div>
+      <div class="who"><small>Signed in as</small><b>${esc(u.email)}</b><button class="b small" id="out">Sign out</button><a class="b small" href="console.html">✨ New console</a><a class="b small" href="./">Open the game ↗</a></div>
     </aside>
     <main class="main"><div id="view"></div></main>`;
   $('#out').onclick = () => signOut();

@@ -12,6 +12,11 @@ AI-made content follows the same rule: every statement carries a quote that `ser
 - API, in `server/`: `npm run check`, `npm test`, `npm run bundle`.
 - Local API without AI keys: in `server/`, set `MOCK_LLM=1` and run `npm start` (:8787), then run the game with `VITE_API_URL=http://localhost:8787`.
 
+## Admin
+- `src/console/` is the new admin (React, Tailwind v4, shadcn/ui; open `console.html`). `src/admin/` is the classic dashboard, being moved over page by page. The game itself stays plain TypeScript: no React outside `src/console/`.
+- Both are mobile-first: every table needs a card list for phones. Check a 390 px wide screen before a PR.
+- Add shadcn components with `npx shadcn@latest add <name>`; they land in `src/console/components/ui/`.
+
 ## Rules
 - A push to main deploys to AWS. Work on a branch and open a PR.
 - AI keys stay on the server. They never reach the browser code, Terraform state or the repo. This repo is public.
