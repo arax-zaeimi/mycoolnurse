@@ -5,7 +5,7 @@
 //   GET  /me/standing              a nurse's strikes, mute or ban
 //   GET  /admin/health             the dashboard's front page
 //   GET  /admin/metrics?days=      requests, errors and time per route per hour
-//   GET  /admin/logs?date=&level=&kind=&q=&who=&after=
+//   GET  /admin/logs?date=&level=&kind=&q=&who=&after=   (also says whether Grafana is receiving, and its address)
 //   GET  /admin/spend?days=        AI spend per day, per feature and per nurse, and what reuse saved
 //   GET  /admin/moderation         strikes, bans and nurses' reports
 //   POST /admin/moderation/:sub    clear | ban | unban | unmute
@@ -16,6 +16,7 @@ import { ok, err, parse, day, type Handler } from '../http.js';
 import { getSettings, FEATURES } from '../settings.js';
 import { keyStatus } from '../keys.js';
 import { log, readLogs, readMetrics } from '../obs.js';
+import { telemetryOn } from '../telemetry.js';
 import { readSaved } from '../cache.js';
 import { readSpend, monthSpend, pastWarning } from '../budget.js';
 import { modRecord, updateRecord, standing, tryText, type ModRecord } from '../moderation.js';
@@ -125,10 +126,13 @@ export const metrics: Handler = async (req, _caller, { store }) => {
 
 export const logs: Handler = async (req, _caller, { store }) => {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(req.query.date || '') ? req.query.date! : day();
-  return ok(await readLogs(store, {
+  const s = await getSettings(store);
+  const r = await readLogs(store, {
     date, level: req.query.level || undefined, kind: req.query.kind || undefined, q: str(req.query.q, 100) || undefined,
     who: str(req.query.who, 100) || undefined, after: req.query.after || undefined, limit: Number(req.query.limit) || 200,
-  }));
+  });
+  // Whether logs and traces also go to Grafana, and where to find them.
+  return ok({ ...r, grafana: { sending: telemetryOn(), url: s.grafanaUrl || null } });
 };
 
 export const spend: Handler = async (req, _caller, deps) => {

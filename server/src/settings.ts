@@ -89,6 +89,8 @@ export interface Settings {
   logRetentionDays: number;
   /** 'all' also logs every successful request (busier log); 'errors' logs problems, AI calls and admin actions. */
   logRequests: 'errors' | 'all';
+  /** Where the admin console links to for the logs and traces (a Grafana address, '' = no link). */
+  grafanaUrl: string;
 
   updatedAt?: string;
   updatedBy?: string;
@@ -144,6 +146,7 @@ export const DEFAULT_SETTINGS: Settings = {
   announcement: '',
   logRetentionDays: 30,
   logRequests: 'errors',
+  grafanaUrl: '',
 };
 
 const CACHE_MS = 30_000;
@@ -203,6 +206,14 @@ export function validateSettings(cur: Settings, patch: Partial<Settings> | Recor
   if (typeof s.announcement !== 'string' || s.announcement.length > 300) return 'announcement must be at most 300 characters';
   if (!Number.isInteger(s.logRetentionDays) || s.logRetentionDays < 1 || s.logRetentionDays > 365) return 'logRetentionDays must be 1 to 365';
   if (s.logRequests !== 'errors' && s.logRequests !== 'all') return 'logRequests must be errors or all';
+  if (typeof s.grafanaUrl !== 'string') return 'grafanaUrl must be a web address';
+  s.grafanaUrl = s.grafanaUrl.trim();
+  if (s.grafanaUrl) {
+    let u: URL | null = null;
+    try { u = new URL(s.grafanaUrl); } catch { /* not an address */ }
+    if (!u || u.protocol !== 'https:' || u.username || u.password || s.grafanaUrl.length > 200) return 'grafanaUrl must be an https address without a password';
+    s.grafanaUrl = u.origin + u.pathname.replace(/\/+$/, '');
+  }
   return s;
 }
 

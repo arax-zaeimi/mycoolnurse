@@ -49,14 +49,17 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      # The AI keys live only in this repo's GitHub secrets. Each deploy copies them into
-      # encrypted SSM parameters, where the API reads them (within five minutes). A missing
-      # secret leaves that key as it is. GitHub hides secret values in the log.
-      - name: Update the AI keys
+      # The AI keys, and the Grafana address and sign-in for logs and traces, live only in this
+      # repo's GitHub secrets. Each deploy copies them into encrypted SSM parameters, where the
+      # API reads them (within five minutes). A missing secret leaves that value as it is.
+      # GitHub hides secret values in the log.
+      - name: Update the AI keys and the Grafana connection
         if: env.DEPLOY == 'true' && vars.KEY_PREFIX != ''
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OTLP_ENDPOINT: ${{ secrets.OTLP_ENDPOINT }}
+          OTLP_AUTH: ${{ secrets.OTLP_AUTH }}
           KEY_PREFIX: ${{ vars.KEY_PREFIX }}
         run: |
           put() {
@@ -66,6 +69,8 @@ jobs:
           }
           put anthropic_api_key "$ANTHROPIC_API_KEY"
           put openai_api_key "$OPENAI_API_KEY"
+          put otlp_endpoint "$OTLP_ENDPOINT"
+          put otlp_auth "$OTLP_AUTH"
 
       - name: Deploy the API
         if: env.DEPLOY == 'true'

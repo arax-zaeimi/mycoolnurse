@@ -17,6 +17,10 @@ AI-made content follows the same rule: every statement carries a quote that `ser
 - Both are mobile-first: every table needs a card list for phones. Check a 390 px wide screen before a PR.
 - Add shadcn components with `npx shadcn@latest add <name>`; they land in `src/console/components/ui/`.
 
+## Telemetry
+- `server/src/telemetry.ts`: OpenTelemetry traces and logs to Grafana. Wrap new slow work (AI, outside sites, jobs) in `span()`. Never put a nurse's text, a question, a name or a URL query in a span or log attribute: ids, routes, model names and counts only.
+- Keep the OpenTelemetry packages on one release line: `sdk-trace-base` 2.x needs `@opentelemetry/api` 1.9, so the log packages are pinned to 0.223.x.
+
 ## Rules
 - A push to main deploys to AWS. Work on a branch and open a PR.
 - AI keys stay on the server. They never reach the browser code, Terraform state or the repo. This repo is public.

@@ -23,7 +23,7 @@ export interface Settings {
   userDailyUsd: number; guestDailyUsd: number; shiftModel: string; modModel: string;
   coopEnabled: boolean; chatEnabled: boolean; voiceEnabled: boolean; flagsEnabled: boolean; maxRoomSize: number; maxRooms: number;
   modMode: 'ai' | 'words' | 'off'; strikesToBan: number; strikeDays: number; muteMinutes: number; banDisablesAccount: boolean; blockWords: string[];
-  maintenance: boolean; announcement: string; logRetentionDays: number; logRequests: 'errors' | 'all';
+  maintenance: boolean; announcement: string; logRetentionDays: number; logRequests: 'errors' | 'all'; grafanaUrl: string;
   contentCache: boolean; cacheDays: number;
 }
 export interface Overview { settings: Settings; keys: Record<Provider, boolean>; today: UsageRow[]; me: string }

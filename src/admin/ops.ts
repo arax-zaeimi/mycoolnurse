@@ -193,6 +193,7 @@ export const app: View = async (v) => {
       <div class="grid3">
         <label>Keep the log for (days)<input name="logRetentionDays" type="number" min="1" max="365" value="${s.logRetentionDays}" /></label>
         <label>Log requests<select name="logRequests"><option value="errors" ${s.logRequests === 'errors' ? 'selected' : ''}>Problems only (errors, slow, AI, admin)</option><option value="all" ${s.logRequests === 'all' ? 'selected' : ''}>Every request (busier, for debugging)</option></select></label>
+        <label>Grafana address<input name="grafanaUrl" type="url" maxlength="200" placeholder="https://yourname.grafana.net" value="${esc(s.grafanaUrl || '')}" /><small class="muted">Logs and traces are sent to Grafana. This is only the link the console shows.</small></label>
       </div>
       <div class="actions"><button class="b primary">Save</button></div>
     </form>`;
@@ -203,7 +204,7 @@ export const app: View = async (v) => {
     const d = new FormData(f);
     await saveSettings({
       announcement: String(d.get('announcement') || '').trim(), maxRoomSize: Number(d.get('maxRoomSize')), maxRooms: Number(d.get('maxRooms')),
-      cacheDays: Number(d.get('cacheDays')), logRetentionDays: Number(d.get('logRetentionDays')), logRequests: d.get('logRequests') as Settings['logRequests'],
+      cacheDays: Number(d.get('cacheDays')), logRetentionDays: Number(d.get('logRetentionDays')), logRequests: d.get('logRequests') as Settings['logRequests'], grafanaUrl: String(d.get('grafanaUrl') || '').trim(),
     });
   };
 };

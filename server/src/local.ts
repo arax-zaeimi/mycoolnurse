@@ -15,6 +15,7 @@ import { completeJson } from './ai/json.js';
 import { runBackground } from './jobs.js';
 import { connect, disconnect, announce } from './routes/rooms.js';
 import { callerFrom } from './auth.js';
+import { setupTelemetry, flushTelemetry } from './telemetry.js';
 import type { Deps } from './http.js';
 
 process.env.DEV_AUTH = '1';
@@ -23,7 +24,7 @@ const sockets = new Map<string, WebSocket>();
 // Locally an AI job runs in this process, after the reply.
 const deps: Deps = {
   store: new MemoryStore(), users: new FakeUsers(), answer: mock ? mockAnswer : answer, json: mock ? mockJson : completeJson,
-  defer: async (id) => { setTimeout(() => void runBackground(deps, id)); },
+  defer: async (id) => { setTimeout(() => void runBackground(deps, id).finally(flushTelemetry)); },
   push: async (ids, payload) => {
     const gone: string[] = [];
     for (const id of ids) { const s = sockets.get(id); if (s && s.readyState === s.OPEN) s.send(payload); else gone.push(id); }
@@ -41,6 +42,7 @@ const server = http.createServer(async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
   const url = new URL(req.url || '/', 'http://local');
+  await setupTelemetry();
   const out = await route({
     method: req.method || 'GET',
     path: url.pathname.replace(/\/+$/, '') || '/',
@@ -49,6 +51,7 @@ const server = http.createServer(async (req, res) => {
     body: body || null,
     ip: req.socket.remoteAddress || 'local',
   }, deps);
+  await flushTelemetry();
   res.writeHead(out.status, { ...(out.status === 204 ? {} : { 'Content-Type': 'application/json' }), ...cors, ...out.headers });
   res.end(out.status === 204 ? undefined : JSON.stringify(out.body));
 });

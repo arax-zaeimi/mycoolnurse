@@ -202,6 +202,7 @@ The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Ad
 - **Ask Nova** sends the question and the lesson's official source links to the server. The server fetches only allowlisted official sites (`server/src/sources.ts`), asks the chosen AI to answer from that text, and checks every quote against it. Per-minute and per-day limits apply to guests and signed-in nurses separately.
 - **AI budget.** Every AI call is checked against the caps *before* it runs ([server/src/budget.ts](server/src/budget.ts)): a daily and a monthly cap for all AI, a daily cap per feature (Nova, guides, cases, shift director, moderation, admin tests), and a daily cap per signed-in nurse and per guest device. Past the warning line (default 80%) a cheaper *saver model* can take over; at a cap that feature pauses until the day (UTC) or month resets, and the app says so. Spend is counted from token usage and the model prices on the AI engine page, so a model with no price counts as $0: the dashboard warns about those. A guide that has started is always finished, so a per-person cap can be passed by the rest of that guide.
 - **Logs and metrics.** Errors, slow requests (over 3 s), every AI call (model, tokens, cost, time), moderation, admin actions (with what changed) and the app's own crash reports and load times go to a log in DynamoDB, kept for 30 days (adjustable). Requests are counted per route and hour. Every log line is also printed as JSON to CloudWatch.
+- **OpenTelemetry and Grafana.** The server sends its logs and traces over OTLP to [Grafana](https://grafana.com) (the free Grafana Cloud plan is enough; see [Grafana](#grafana-logs-and-traces)). Every request is a trace, with spans for each AI call (model, tokens) and each official site it reads. Cost stays low because a trace is only sent when it failed, was slow, had a warning logged in it, or by chance (10%, `TRACE_SAMPLE`), while every log entry is sent. Each entry in the console's *Logs* page names its trace id. Nothing is sent until the connection below is set, and the app works the same without it.
 - **Admin console** (`/console.html`, admins only; phone, tablet and desktop): the new admin, built with React, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [src/console/](src/console/). Pages so far: *Overview*, *Med Squad* (every card with its status; draft cards with the AI from the Drug Library or by name; review a draft next to its proof, edit, publish, hide, or apply/dismiss a newer draft; the auto-publish switch) and *Logs* (filters, live tail, full detail). The rest of the classic dashboard below is linked from its menu and moves over page by page.
 - **Classic admin dashboard** (`/admin.html`, admins only; works on a phone too):
   - *Overview*: alerts (budget, maintenance, unpriced models, missing keys, error spikes), requests, errors, response time and app load time over 24 hours, AI spend against the caps, open co-op shifts and reports, and switches for every feature. Refreshes itself.
@@ -256,6 +257,10 @@ Then, once:
 gh secret set ANTHROPIC_API_KEY
 gh secret set OPENAI_API_KEY
 
+# Optional: logs and traces in Grafana (see "Grafana: logs and traces" below).
+# gh secret set OTLP_ENDPOINT
+# gh secret set OTLP_AUTH
+
 # Make yourself admin: sign up in the game first (Settings → Sign in), then
 aws cognito-idp admin-add-user-to-group --user-pool-id <user_pool_id output> --username you@example.com --group-name admin
 ```
@@ -267,6 +272,15 @@ Notes:
 - **Custom domain** (the DNS host is outside AWS, so this takes two steps): first `terraform apply -var custom_domain=mycoolnurse.zaeimi.dev -target='aws_acm_certificate.site'` and add the CNAME from the `certificate_validation` output at the DNS host, set to DNS only. Then run a full `terraform apply` with the same `-var`, which waits for the certificate, and add a CNAME from the domain to the `distribution_id`'s CloudFront address (DNS only). The CloudFront address keeps working.
 - **Native apps** (Capacitor) load from their own origin. Add it with `-var 'extra_origins=["capacitor://localhost","https://localhost"]'` so the API and sign-in accept it.
 - **Costs**: with few players the AWS side stays within or near the free tiers (Lambda, API Gateway, DynamoDB on demand, CloudFront, Cognito Essentials); the budget email warns you if the account's monthly spend passes `budget_usd` (default 15 USD). The AI providers bill you separately for Nova; the dashboard's *Usage & cost* page estimates it.
+
+### Grafana: logs and traces
+
+1. Make a free stack at grafana.com. Under *Connections → OpenTelemetry (OTLP)* it shows the endpoint (like `https://otlp-gateway-prod-us-east-0.grafana.net/otlp`) and makes a token.
+2. Set the two GitHub secrets: `OTLP_ENDPOINT` is that endpoint, `OTLP_AUTH` is the whole header value, `Basic ` followed by the base64 of `<instance id>:<token>` (`[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("<id>:<token>"))` in PowerShell). Run the deploy; the workflow copies them into SSM, where the API reads them within five minutes. They are never in the repo or Terraform state.
+3. The first time, `terraform apply` in `infra/stack` so the API may read the two new parameters (a small IAM change, nothing else).
+4. In the admin console's menu, the *Logs* page shows *Also sent to Grafana* once data flows. Set *Grafana address* under *App & features* in the classic dashboard to get an *Open Grafana* link.
+
+In Grafana, *Explore* with the Loki data source: `{service_name="mycoolnurse-api"}` for all logs; add `| detected_level="error"` for errors, or a log entry's trace id in a Tempo query to see its spans. To run it on your own computer: `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 npm start` in `server/` with a local collector.
 
 ## Code map
 

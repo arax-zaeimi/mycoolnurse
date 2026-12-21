@@ -25,12 +25,12 @@ resource "aws_dynamodb_table" "main" {
   server_side_encryption { enabled = true }
 }
 
-# The AI keys: encrypted SSM parameters (SecureString), written by the deploy workflow
-# from the repo's GitHub secrets ANTHROPIC_API_KEY and OPENAI_API_KEY. Terraform only
-# names them for the IAM policies and never manages them: a managed parameter's value
-# would be read into Terraform state and plan files.
+# The AI keys and the Grafana connection: encrypted SSM parameters (SecureString), written by
+# the deploy workflow from the repo's GitHub secrets ANTHROPIC_API_KEY, OPENAI_API_KEY,
+# OTLP_ENDPOINT and OTLP_AUTH. Terraform only names them for the IAM policies and never
+# manages them: a managed parameter's value would be read into Terraform state and plan files.
 locals {
-  key_names = ["anthropic_api_key", "openai_api_key"]
+  key_names = ["anthropic_api_key", "openai_api_key", "otlp_endpoint", "otlp_auth"]
   key_arns  = [for k in local.key_names : "arn:aws:ssm:${var.region}:${data.aws_caller_identity.me.account_id}:parameter/${var.name}/${k}"]
 }
 

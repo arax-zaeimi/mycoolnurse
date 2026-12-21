@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Search } from 'lucide-react';
+import { Copy, ExternalLink, RefreshCw, Search } from 'lucide-react';
+import { toast } from 'sonner';
 import { api } from '@/net/api';
 import { Badge } from '@/console/components/ui/badge';
 import { Button } from '@/console/components/ui/button';
@@ -23,6 +24,7 @@ const LEVEL: Record<LogEntry['level'], string> = {
   warn: 'border-warning/50 bg-warning/15 text-foreground',
   info: 'text-muted-foreground',
 };
+interface Grafana { sending: boolean; url: string | null }
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 export function Logs({ arg }: { arg: string }) {
@@ -38,6 +40,7 @@ export function Logs({ arg }: { arg: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<LogEntry | null>(null);
+  const [grafana, setGrafana] = useState<Grafana | null>(null);
 
   // A link from another page (#logs?level=error) sets the filters.
   useEffect(() => { setLevel(start.get('level') || 'all'); setKind(start.get('kind') || 'all'); if (start.get('date')) setDate(start.get('date')!); }, [start]);
@@ -49,12 +52,12 @@ export function Logs({ arg }: { arg: string }) {
     if (kind !== 'all') p.set('kind', kind);
     if (qNow.trim()) p.set('q', qNow.trim());
     if (after) p.set('after', after);
-    return api<{ entries: LogEntry[]; next?: string }>(`/admin/logs?${p}`);
+    return api<{ entries: LogEntry[]; next?: string; grafana?: Grafana }>(`/admin/logs?${p}`);
   }, [date, level, kind, qNow]);
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setBusy(true);
-    try { const r = await query(); setRows(r.entries); setNext(r.next); setError(null); } catch (e) { setError(errText(e)); } finally { setBusy(false); }
+    try { const r = await query(); setRows(r.entries); setNext(r.next); setGrafana(r.grafana || null); setError(null); } catch (e) { setError(errText(e)); } finally { setBusy(false); }
   }, [query]);
   useEffect(() => { void load(); }, [load]);
   useInterval(() => void load(true), 5000, live && date === today());
@@ -67,6 +70,16 @@ export function Logs({ arg }: { arg: string }) {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
+      {grafana && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+          <Badge variant="outline" className={grafana.sending ? 'border-success/40 text-foreground' : 'text-muted-foreground'}>
+            <span className={cn('mr-1.5 inline-block size-1.5 rounded-full', grafana.sending ? 'bg-success' : 'bg-muted-foreground')} />
+            {grafana.sending ? 'Also sent to Grafana' : 'Grafana not connected'}
+          </Badge>
+          {grafana.url && <a className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline" href={`${grafana.url}/explore`} target="_blank" rel="noopener noreferrer">Open Grafana <ExternalLink className="size-3.5" /></a>}
+          {!grafana.sending && <span className="text-muted-foreground">This page reads the app's own log; Grafana adds traces and longer search.</span>}
+        </div>
+      )}
       <Card className="py-4">
         <CardContent className="grid grid-cols-2 gap-3 px-4 md:grid-cols-[9rem_9rem_9rem_1fr_auto] md:items-end">
           <div className="space-y-1.5"><Label htmlFor="d">Day (UTC)</Label><Input id="d" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value || today())} /></div>
@@ -135,6 +148,13 @@ export function Logs({ arg }: { arg: string }) {
               <div className="space-y-3 px-4 pb-6">
                 <p className="break-words text-sm">{open.msg}</p>
                 {open.route && <p className="text-xs text-muted-foreground">Route: {open.route}{open.ms ? ` · ${open.ms} ms` : ''}</p>}
+                {open.trace && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-xs">
+                    <span className="text-muted-foreground">Trace</span>
+                    <code className="min-w-0 flex-1 break-all">{open.trace}</code>
+                    <Button variant="ghost" size="sm" onClick={() => void navigator.clipboard.writeText(open.trace!).then(() => toast.success('Trace id copied'))}><Copy /> Copy</Button>
+                  </div>
+                )}
                 {open.data && <pre className="max-h-[60svh] overflow-auto rounded-md bg-muted p-3 text-xs">{JSON.stringify(open.data, null, 2)}</pre>}
               </div>
             </>
