@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, ClipboardList, ExternalLink, LayoutDashboard, LogOut, Menu, Moon, Pill, ScrollText, Sun, type LucideIcon } from 'lucide-react';
+import { Activity, ClipboardList, ExternalLink, Gauge, Radio, LayoutDashboard, LogOut, Menu, Moon, Pill, ScrollText, Sun, type LucideIcon } from 'lucide-react';
 import { Button } from '@/console/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/console/components/ui/sheet';
 import { Separator } from '@/console/components/ui/separator';
@@ -13,12 +13,16 @@ import { useHash } from './lib/hash';
 import { Overview } from './pages/Overview';
 import { MedSquad } from './pages/MedSquad';
 import { Logs } from './pages/Logs';
+import { Performance } from './pages/Performance';
+import { Rooms } from './pages/Rooms';
 
 interface Page { id: string; label: string; icon: LucideIcon; group: string; render: (c: { arg: string; go: (h: string) => void }) => React.ReactNode }
 
 const PAGES: Page[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, group: 'Monitor', render: ({ go }) => <Overview onGo={go} /> },
+  { id: 'rooms', label: 'Live shifts', icon: Radio, group: 'Monitor', render: () => <Rooms /> },
   { id: 'logs', label: 'Logs', icon: ScrollText, group: 'Monitor', render: ({ arg }) => <Logs arg={arg} /> },
+  { id: 'performance', label: 'Performance', icon: Gauge, group: 'Monitor', render: ({ arg, go }) => <Performance arg={arg} go={go} /> },
   { id: 'audit', label: 'Audit trail', icon: ClipboardList, group: 'Manage', render: ({ arg }) => <Logs arg={arg} audit /> },
   { id: 'meds', label: 'Med Squad', icon: Pill, group: 'Manage', render: () => <MedSquad /> },
 ];
@@ -28,7 +32,7 @@ interface Health { flags: { open: number }; rooms: { open: number }; spend: { wa
 
 /** Pages still on the classic dashboard, until they move here. */
 const CLASSIC = [
-  ['rooms', 'Live shifts'], ['performance', 'Performance'], ['budget', 'Budget & spend'], ['usage', 'Usage by model'], ['engine', 'AI engine'],
+  ['budget', 'Budget & spend'], ['usage', 'Usage by model'], ['engine', 'AI engine'],
   ['compare', 'Compare models'], ['moderation', 'Moderation'], ['flags', 'Content reports'], ['users', 'Nurses'], ['content', 'Academy content'], ['app', 'App & features'],
 ] as const;
 
