@@ -24,7 +24,7 @@ Shifts, NCLEX case studies and standards cases are written live by the AI on the
 | **Pick your unit** | ICU · CCU · ER · Hemodialysis · Mental Health · Med‑Surg · L&D · Pediatrics · OR/PACU · Oncology, and a focus: *Clinical judgment* or *Pharmacology & calcs*. |
 | **Shift (live cases)** | No prebuilt cases: the AI writes each patient live. You get a handover (SBAR), then several decision points, each with new vitals, labs, ABGs, rhythms, orders or MAR entries and a question: single best answer, select all that apply, priority ordering, a dose or infusion calculation, or a written answer such as an SBAR call (graded by the AI against a rubric). The patient improves or deteriorates from what you chose. Rhythms are drawn as ECG strips and vitals as trend charts. After each answer: what was right and why for every option, how it fits together as a flow, photos of the equipment, the take-away, a button for a full illustrated guide, and the exact lines from the official sources behind it. The case ends with a debrief (outcome, what was going on, strengths, gaps, clinical pearls). See [Live cases](#live-cases). |
 | **Suffix Smash** | 45-second arcade round: a drug name drops in, and you smash its family (‑olol, ‑pril, ‑sartan, ‑prazole…). |
-| **Med Squad** | Quick-reference cards for 39 medications, each linking to the drug's official label. |
+| **Med Squad** | Quick-reference cards, each linking to the drug's official label. 39 come built in; the admin can edit, hide or add more (Admin → Med Squad). |
 | **Drug Library** | Every human drug marketed in Canada (1,841 ingredient sets from 11,515 Health Canada products), searchable by name, brand or class. 212 of them have in-depth pages built ahead of time, with filters for unit, ISMP high-alert and boxed warnings: the official label, Canadian products and DINs, label-sourced interactions and sources. Every other drug opens a live page from the official databases. |
 | **Unit Academy** | For nurses moving to a new unit, starting with **ICU** and **Cardiology/CCU**. Each unit has lessons (cards, nursing-priority questions, put-the-steps-in-order drills and sort-it games), a *Class match* game built from the FDA drug classes of the unit's drugs, and a timed *First shift* challenge with 3 lives. Every lesson step links to the official page it was written from. |
 | **Skills & Equipment** | 100 pages of photos, diagrams and videos: IV lines and pumps, chest tubes, injections, catheters, airway, vital signs, and how the body works. Each page opens the real pictures, or an AI-made illustrated guide. |
@@ -271,7 +271,7 @@ Notes:
 src/                       the game (browser)
   main.ts                  start-up: fonts, finishing a sign-in, first screen
   data/                    content, all from official sources
-    meds.ts                Med Buddies
+    meds.ts                the 39 built-in Med Buddies (the admin can change, hide or add cards: see server/src/meds.ts)
     departments.ts         playable units and unit labels
     academy.ts             Unit Academy tracks, lessons and their sources
     standards.ts, nclex.ts Canadian standards, NCLEX test plan and case studies
@@ -317,6 +317,7 @@ server/                    the API (TypeScript; AWS Lambda, or locally)
                            JSON from either), prompt.ts (Nova's instructions), mock.ts (local testing)
   src/sources.ts           which official sites Nova may read, and reading them
   src/validate.ts          checks for admin-added lessons and units
+  src/meds.ts              Med Squad cards: checks, the table, what the app gets (GET /meds)
   src/store.ts             DynamoDB, or memory for local runs and tests (settings, progress, cases)
   src/settings.ts, auth.ts, users.ts, keys.ts, http.ts
   src/handler.ts, local.ts entry points: Lambda, and the local server

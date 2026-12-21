@@ -6,6 +6,15 @@
 export type DeptId = 'icu' | 'ccu' | 'hd' | 'er' | 'mh' | 'ms' | 'ob' | 'peds' | 'periop' | 'onc';
 export type Shape = 'capsule' | 'vial' | 'bag' | 'puffer';
 
+/** An official page a card's facts come from. */
+export interface MedSource { name: string; url: string }
+/** A picture from the drug's own FDA label (DailyMed), with its credit. */
+export interface MedPicture { url: string; caption: string; credit: string; page: string }
+/** Another drug that conflicts with this one, with the label's own words as proof. */
+export interface MedConflict { with: string; level: 'avoid' | 'caution' | 'monitor'; why: string; quote: string; url: string }
+/** A cause-and-effect chain (how it works, how to give it), drawn as numbered boxes. */
+export interface MedDiagram { title: string; steps: { label: string; text: string }[] }
+
 export interface Med {
   id: string;
   name: string;
@@ -25,6 +34,11 @@ export interface Med {
   quiz: { q: string; a: string; b: string };
   /** Drug Library id (official label, Canadian products, interactions). Defaults to id. */
   lib?: string;
+  // Added by the admin or by the AI (Admin → Med Squad). The built-in cards have none of these.
+  sources?: MedSource[];
+  pictures?: MedPicture[];
+  conflicts?: MedConflict[];
+  diagram?: MedDiagram;
 }
 
 export const MEDS: Med[] = [

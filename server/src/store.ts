@@ -3,6 +3,7 @@
 //   CONFIG / SETTINGS                 engine choice, limits, prices
 //   USER#<sub> / PROGRESS             a signed-in nurse's saved game
 //   CONTENT / <id>                    admin-added lessons and units
+//   MED / <id>                        a Med Squad card made or changed by the admin or the AI (meds.ts)
 //   USAGE#<yyyy-mm-dd> / <prov>#<model>   tokens and questions per day per model
 //   RL#<key> / <window>               rate-limit counters (expire through TTL)
 //   SIM#<id> / S                      a simulated case in progress (expires through TTL)
