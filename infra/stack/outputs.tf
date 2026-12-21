@@ -1,9 +1,9 @@
 output "site_url" {
-  description = "The game. The admin dashboard is at /admin.html."
+  description = "The game. The admin console is at /console.html."
   value       = local.site_url
 }
 
-output "admin_url" { value = "${local.site_url}/admin.html" }
+output "admin_url" { value = "${local.site_url}/console.html" }
 output "api_url" { value = aws_apigatewayv2_api.api.api_endpoint }
 output "ws_url" { value = "${aws_apigatewayv2_api.live.api_endpoint}/${aws_apigatewayv2_stage.live.name}" }
 output "user_pool_id" { value = aws_cognito_user_pool.main.id }

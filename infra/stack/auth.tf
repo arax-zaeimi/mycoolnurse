@@ -92,8 +92,8 @@ resource "aws_cognito_user_pool_client" "app" {
     refresh_token = "days"
   }
 
-  callback_urls = flatten([for o in concat(local.origins, local.dev_origins) : ["${o}/", "${o}/index.html", "${o}/admin.html"]])
-  logout_urls   = flatten([for o in concat(local.origins, local.dev_origins) : ["${o}/", "${o}/index.html", "${o}/admin.html"]])
+  callback_urls = flatten([for o in concat(local.origins, local.dev_origins) : ["${o}/", "${o}/index.html", "${o}/console.html"]])
+  logout_urls   = flatten([for o in concat(local.origins, local.dev_origins) : ["${o}/", "${o}/index.html", "${o}/console.html"]])
 }
 
 resource "aws_cognito_managed_login_branding" "app" {
