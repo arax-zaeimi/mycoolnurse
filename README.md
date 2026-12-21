@@ -201,7 +201,8 @@ The list of in-depth drugs is [scripts/formulary.mjs](scripts/formulary.mjs). Ad
 - **Ask Nova** sends the question and the lesson's official source links to the server. The server fetches only allowlisted official sites (`server/src/sources.ts`), asks the chosen AI to answer from that text, and checks every quote against it. Per-minute and per-day limits apply to guests and signed-in nurses separately.
 - **AI budget.** Every AI call is checked against the caps *before* it runs ([server/src/budget.ts](server/src/budget.ts)): a daily and a monthly cap for all AI, a daily cap per feature (Nova, guides, cases, shift director, moderation, admin tests), and a daily cap per signed-in nurse and per guest device. Past the warning line (default 80%) a cheaper *saver model* can take over; at a cap that feature pauses until the day (UTC) or month resets, and the app says so. Spend is counted from token usage and the model prices on the AI engine page, so a model with no price counts as $0: the dashboard warns about those. A guide that has started is always finished, so a per-person cap can be passed by the rest of that guide.
 - **Logs and metrics.** Errors, slow requests (over 3 s), every AI call (model, tokens, cost, time), moderation, admin actions (with what changed) and the app's own crash reports and load times go to a log in DynamoDB, kept for 30 days (adjustable). Requests are counted per route and hour. Every log line is also printed as JSON to CloudWatch.
-- **Admin dashboard** (`/admin.html`, admins only; works on a phone too):
+- **Admin console** (`/console.html`, admins only; phone, tablet and desktop): the new admin, built with React, Tailwind and [shadcn/ui](https://ui.shadcn.com) in [src/console/](src/console/). Pages so far: *Overview*, *Med Squad* (every card with its status; draft cards with the AI from the Drug Library or by name; review a draft next to its proof, edit, publish, hide, or apply/dismiss a newer draft; the auto-publish switch) and *Logs* (filters, live tail, full detail). The rest of the classic dashboard below is linked from its menu and moves over page by page.
+- **Classic admin dashboard** (`/admin.html`, admins only; works on a phone too):
   - *Overview*: alerts (budget, maintenance, unpriced models, missing keys, error spikes), requests, errors, response time and app load time over 24 hours, AI spend against the caps, open co-op shifts and reports, and switches for every feature. Refreshes itself.
   - *Live shifts*: co-op shifts open now; read one's log (chat included), message everyone in it, or close it.
   - *Log*: filter by day, level, kind, text or person; live tail; export. *Audit trail*: who changed what.
@@ -294,7 +295,8 @@ src/                       the game (browser)
                            strips), skills.ts (Skills & Equipment), signin.ts (sign-in sheet),
                            and helpers: router.ts, dom.ts, html.ts (esc), quiz.ts, buddy.ts
   styles/                  game.css, learn.css, academy.css, sim.css, ward.css, coop.css, lesson.css (guides, skills)
-  admin/                   the admin dashboard (admin.html): main.ts (shell, engine, content, nurses),
+  console/                 the admin console (console.html): React + Tailwind + shadcn/ui; pages/ (Overview, MedSquad, Logs), components/ (med editor, draft dialog), components/ui (shadcn, generated)
+  admin/                   the classic admin dashboard (admin.html): main.ts (shell, engine, content, nurses),
                            ops.ts (overview, budget, rooms, moderation, reports, log, performance), kit.ts (charts)
 test/                      tests for the game's logic (npm test)
 scripts/                   build-library.mjs, build-catalog.mjs, formulary.mjs, build-atlas.mjs, atlas-chapters.mjs, atlas-hires.py
@@ -328,7 +330,7 @@ infra/                     Terraform: bootstrap/ (state bucket), stack/ (everyth
 
 Checks: `npm test` and `npm run check` for the game, `cd server && npm test && npm run check` for the API. Every pull request runs them.
 
-Tech: Three.js + TypeScript + Vite. No art or audio files: every character is built from code.
+Tech: Three.js + TypeScript + Vite. No art or audio files: every character is built from code. The game is plain TypeScript; only the admin console uses React.
 
 ## Shipping to the App Store / Google Play
 

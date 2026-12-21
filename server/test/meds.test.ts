@@ -26,7 +26,7 @@ globalThis.fetch = (async (url: string) => {
     }] });
   }
   if (u.includes('activeingredient')) return json([{ drug_code: 1 }, { drug_code: 2 }]);
-  if (u.includes('drugproduct')) return json([{ brand_name: u.includes('id=1') ? 'ANCEF' : 'APO-CEFAZOLIN' }]);
+  if (u.includes('drugproduct')) return json([{ brand_name: u.includes('id=1') ? 'ANCEF 1GM/VIAL' : 'APO-CEFAZOLIN' }]);
   if (u.includes('/media.json')) return json({ data: { media: [{ mime_type: 'image/jpeg', url: 'https://dailymed.nlm.nih.gov/dailymed/image.cfm?name=a.jpg' }] } });
   return new Response('nope', { status: 404 });
 }) as typeof fetch;

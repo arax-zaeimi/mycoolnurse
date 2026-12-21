@@ -390,7 +390,7 @@ function settings(host: HTMLElement) {
     const u = me();
     acct.innerHTML = u
       ? `<div class="acct-row"><span class="acct-av">${esc((u.email[0] || '?').toUpperCase())}</span><span><b>${esc(u.email)}</b><small>${SYNC[syncState()]}</small></span></div>
-         <div class="row">${u.admin ? '<a class="btn violet small" href="admin.html">🛠️ Admin</a>' : ''}<button class="btn small acct-out" data-a="out">Sign out</button></div>`
+         <div class="row">${u.admin ? '<a class="btn violet small" href="console.html">🛠️ Admin</a>' : ''}<button class="btn small acct-out" data-a="out">Sign out</button></div>`
       : `<p class="acct-lead">Sign in to keep your progress on every device and get more Ask Nova questions.</p><button class="btn violet wide small" data-a="in">Sign in or create account</button>`;
   };
   let stopWatching = () => {};
