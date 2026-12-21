@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, Brain, ClipboardList, Flag, ShieldAlert, Users, CreditCard, Scale, ExternalLink, Wallet, Gauge, Radio, LayoutDashboard, LogOut, Menu, Moon, Pill, ScrollText, Sun, type LucideIcon } from 'lucide-react';
+import { Activity, Brain, ClipboardList, Settings2, Flag, ShieldAlert, Users, CreditCard, Scale, ExternalLink, Wallet, Gauge, Radio, LayoutDashboard, LogOut, Menu, Moon, Pill, ScrollText, Sun, type LucideIcon } from 'lucide-react';
 import { Button } from '@/console/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/console/components/ui/sheet';
 import { Separator } from '@/console/components/ui/separator';
@@ -22,6 +22,7 @@ import { Compare } from './pages/Compare';
 import { Moderation } from './pages/Moderation';
 import { Flags } from './pages/Flags';
 import { Nurses } from './pages/Nurses';
+import { AppSettings } from './pages/AppSettings';
 
 interface Page { id: string; label: string; icon: LucideIcon; group: string; render: (c: { arg: string; go: (h: string) => void }) => React.ReactNode }
 
@@ -38,6 +39,7 @@ const PAGES: Page[] = [
   { id: 'flags', label: 'Content reports', icon: Flag, group: 'Community', render: ({ arg, go }) => <Flags arg={arg} go={go} /> },
   { id: 'users', label: 'Nurses', icon: Users, group: 'Community', render: () => <Nurses /> },
   { id: 'audit', label: 'Audit trail', icon: ClipboardList, group: 'Manage', render: ({ arg }) => <Logs arg={arg} audit /> },
+  { id: 'app', label: 'App & features', icon: Settings2, group: 'Manage', render: () => <AppSettings /> },
   { id: 'meds', label: 'Med Squad', icon: Pill, group: 'Manage', render: () => <MedSquad /> },
 ];
 const GROUPS = ['Monitor', 'Money', 'AI', 'Community', 'Manage'];
@@ -46,7 +48,7 @@ interface Health { flags: { open: number }; rooms: { open: number }; spend: { wa
 
 /** Pages still on the classic dashboard, until they move here. */
 const CLASSIC = [
-  ['content', 'Academy content'], ['app', 'App & features'],
+  ['content', 'Academy content'],
 ] as const;
 
 function Nav({ page, onGo, email, onSignOut, badges }: { page: string; onGo: (id: string) => void; email: string; onSignOut: () => void; badges: Record<string, { n: string | number; bad?: boolean } | undefined> }) {
