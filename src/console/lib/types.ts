@@ -20,4 +20,4 @@ export interface MedJob {
   sk: string; drug: string; medId: string; state: 'running' | 'done' | 'error';
   at: string; error?: string; result?: 'new-draft' | 'published' | 'proposal'; usd?: number; note?: string;
 }
-export interface LogEntry { id: string; at: string; level: 'info' | 'warn' | 'error'; kind: string; msg: string; who?: string; route?: string; ms?: number; data?: Record<string, unknown> }
+export interface LogEntry { id: string; at: string; level: 'info' | 'warn' | 'error'; kind: string; msg: string; who?: string; route?: string; ms?: number; trace?: string; data?: Record<string, unknown> }

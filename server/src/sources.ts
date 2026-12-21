@@ -2,6 +2,7 @@
 // can't make it read anything else, and admins can only cite pages from these sites.
 
 import { pageByUrl, pageDoc } from './learn/atlas.js';
+import { span } from './telemetry.js';
 
 export const SOURCE_HOSTS = [
   'nih.gov', 'cdc.gov', 'medlineplus.gov', 'fda.gov', 'canada.ca', 'ncsbn.org', 'who.int',
@@ -43,7 +44,13 @@ async function cached<T>(key: string, load: () => Promise<T | null>): Promise<T 
 // The time limit covers reading the body too, so a slow site cannot stall an answer
 // (the API gives up after 30 seconds).
 function get(url: string, ms = 8000): Promise<Response> {
-  return fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'User-Agent': 'MyCoolNurse/1.0 (education)' } });
+  const u = new URL(url);
+  // The span names the site and the path, never the query (it may hold what a nurse searched for).
+  return span(`GET ${u.hostname}`, { 'server.address': u.hostname, 'url.path': u.pathname }, async (sp) => {
+    const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { 'User-Agent': 'MyCoolNurse/1.0 (education)' } });
+    sp.setAttribute('http.response.status_code', r.status);
+    return r;
+  });
 }
 
 // Menus, breadcrumbs, share bars and sidebars repeat on every page: they cost

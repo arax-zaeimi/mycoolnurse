@@ -12,6 +12,7 @@ import { runBackground } from './jobs.js';
 import { connect, disconnect, announce } from './routes/rooms.js';
 import { callerFrom } from './auth.js';
 import { flushMetrics, log } from './obs.js';
+import { setupTelemetry, flushTelemetry } from './telemetry.js';
 import { LambdaClient, InvokeCommand } from '@aws-sdk/client-lambda';
 import { ApiGatewayManagementApiClient, PostToConnectionCommand } from '@aws-sdk/client-apigatewaymanagementapi';
 import type { Deps } from './http.js';
@@ -84,6 +85,11 @@ async function onSocket(ev: WsEvent): Promise<APIGatewayProxyStructuredResultV2>
 }
 
 export async function handler(ev: APIGatewayProxyEventV2 | { simJob: string } | WsEvent): Promise<APIGatewayProxyStructuredResultV2 | void> {
+  await setupTelemetry();
+  try { return await dispatch(ev); } finally { await flushTelemetry(); }
+}
+
+async function dispatch(ev: APIGatewayProxyEventV2 | { simJob: string } | WsEvent): Promise<APIGatewayProxyStructuredResultV2 | void> {
   if ('simJob' in ev) { await runBackground(deps, ev.simJob); return flushMetrics(deps.store, true); }
   if ('eventType' in ev.requestContext) return onSocket(ev as WsEvent);
   const e = ev as APIGatewayProxyEventV2;

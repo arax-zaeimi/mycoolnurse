@@ -17,6 +17,8 @@ import * as flags from './routes/flags.js';
 import * as ops from './routes/ops.js';
 import { countRequest, flushMetrics, log, setRetention, SLOW_MS } from './obs.js';
 import { getSettings } from './settings.js';
+import { span, keepTrace } from './telemetry.js';
+import { SpanStatusCode, type Span } from '@opentelemetry/api';
 
 type Access = 'anyone' | 'nurse' | 'admin';
 interface Route { method: string; path: string; access: Access; handler: Handler }
@@ -98,9 +100,13 @@ export async function route(req: Req, deps: Deps): Promise<Res> {
   // A browser's CORS preflight. In AWS the HTTP API passes it to the function and adds
   // the CORS headers to whatever comes back, so it must succeed before any sign-in check.
   if (req.method === 'OPTIONS') return { status: 204, body: null };
-  const t0 = Date.now();
   const found = match(req.method, req.path);
   const name = found ? `${found.route.method} ${found.route.path}` : 'unknown';
+  return span(name, { 'http.request.method': req.method, 'http.route': name }, (sp) => timed(req, deps, found, name, sp));
+}
+
+async function timed(req: Req, deps: Deps, found: ReturnType<typeof match>, name: string, sp: Span): Promise<Res> {
+  const t0 = Date.now();
   let res: Res;
   let who: string | undefined;
   let thrown: unknown;
@@ -112,6 +118,10 @@ export async function route(req: Req, deps: Deps): Promise<Res> {
   }
   const ms = Date.now() - t0;
   countRequest(name, res.status, ms);
+  sp.setAttribute('http.response.status_code', res.status);
+  if (res.status >= 500) sp.setStatus({ code: SpanStatusCode.ERROR });
+  if (thrown) sp.recordException(thrown as Error);
+  if (res.status >= 500 || ms >= SLOW_MS) keepTrace(sp);
   try {
     const s = await getSettings(deps.store);
     setRetention(s.logRetentionDays);

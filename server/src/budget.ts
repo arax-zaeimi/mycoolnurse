@@ -11,6 +11,7 @@ import type { Store } from './store.js';
 import { day } from './http.js';
 import { costOf, type Feature, type Settings } from './settings.js';
 import { log } from './obs.js';
+import { span } from './telemetry.js';
 import type { EngineChoice } from './ai/types.js';
 
 const MICRO = 1e6;
@@ -122,7 +123,11 @@ export async function metered<T extends { provider: string; model: string; usage
   const e = withSaver(s, o.engine, n, o.feature);
   const t0 = Date.now();
   try {
-    const r = await run(e);
+    const r = await span(`ai ${o.feature}`, { 'mcn.feature': o.feature, 'gen_ai.provider.name': e.provider, 'gen_ai.request.model': e.model }, async (sp) => {
+      const out = await run(e);
+      sp.setAttributes({ 'gen_ai.response.model': out.model, 'gen_ai.usage.input_tokens': out.usage.input, 'gen_ai.usage.output_tokens': out.usage.output });
+      return out;
+    });
     await recordCall(store, s, { feature: o.feature, who: o.who, provider: r.provider, model: r.model, input: r.usage.input, output: r.usage.output, ms: r.ms, ok: true });
     return r;
   } catch (x) {

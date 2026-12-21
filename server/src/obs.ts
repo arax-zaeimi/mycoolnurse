@@ -10,12 +10,14 @@
 import { randomBytes } from 'node:crypto';
 import type { Store } from './store.js';
 import { day } from './http.js';
+import { emitLog, keepTrace, traceId } from './telemetry.js';
 
 export type Level = 'info' | 'warn' | 'error';
 /** request: a failed or slow request · ai: an AI call · moderation · audit: an admin's change · room: co-op · client: the app's own errors · flag · budget · auth */
 export type Kind = 'request' | 'ai' | 'moderation' | 'audit' | 'room' | 'client' | 'flag' | 'budget' | 'auth' | 'job';
 
-export interface LogEntry { at: string; level: Level; kind: Kind; msg: string; who?: string; route?: string; ms?: number; data?: Record<string, unknown> }
+/** `trace` is the OpenTelemetry trace the entry happened in (search it in Grafana). */
+export interface LogEntry { at: string; level: Level; kind: Kind; msg: string; who?: string; route?: string; ms?: number; trace?: string; data?: Record<string, unknown> }
 
 let retentionDays = 30;
 /** The settings set how long entries are kept; the router passes them along on each request. */
@@ -29,8 +31,15 @@ const clip = (x: unknown, n = 4000) => {
 /** Writes one log entry. Never throws: a log that can't be written must not break the request. */
 export async function log(store: Store, e: Omit<LogEntry, 'at'>): Promise<void> {
   const at = new Date().toISOString();
-  const entry: LogEntry = { at, ...e, msg: e.msg.slice(0, 500), ...(e.data ? { data: clip(e.data) as Record<string, unknown> } : {}) };
+  const trace = traceId();
+  const entry: LogEntry = { at, ...e, msg: e.msg.slice(0, 500), ...(trace ? { trace } : {}), ...(e.data ? { data: clip(e.data) as Record<string, unknown> } : {}) };
   console.log(JSON.stringify({ log: e.kind, ...entry }));
+  // A warning or error keeps its trace, so the entry has something to open in Grafana.
+  if (e.level !== 'info') keepTrace();
+  emitLog(e.level, entry.msg, {
+    kind: e.kind, ...(e.who ? { who: e.who } : {}), ...(e.route ? { route: e.route } : {}), ...(e.ms !== undefined ? { ms: e.ms } : {}),
+    ...(entry.data ? { data: JSON.stringify(entry.data) } : {}),
+  });
   try {
     await store.putItem('LOG#' + at.slice(0, 10), `${at}#${randomBytes(3).toString('hex')}`, entry, retentionDays * 86400);
   } catch (x) {
