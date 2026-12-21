@@ -45,7 +45,7 @@ function CapsForm({ s, onSaved }: { s: Settings; onSaved: () => void }) {
       <Card>
         <CardHeader><CardTitle className="text-base">Caps</CardTitle><CardDescription>Every AI call is checked against these before it runs.</CardDescription></CardHeader>
         <CardContent className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field label="Daily cap, all AI (US$)" htmlFor="budgetDailyUsd" hint="0 = no cap">{usd('budgetDailyUsd')}</Field>
             <Field label="Monthly cap (US$)" htmlFor="budgetMonthlyUsd">{usd('budgetMonthlyUsd')}</Field>
             <Field label="Warning line (% of a cap)" htmlFor="budgetWarnPct"><Input id="budgetWarnPct" type="number" min="10" max="100" value={v.budgetWarnPct} onChange={set('budgetWarnPct')} /></Field>
@@ -56,11 +56,11 @@ function CapsForm({ s, onSaved }: { s: Settings; onSaved: () => void }) {
           </Field>
           <div className="space-y-3">
             <div><h3 className="text-sm font-semibold">Per feature, per day</h3><p className="text-xs text-muted-foreground">0 = only the overall caps apply</p></div>
-            <div className="grid gap-4 sm:grid-cols-3">{FEATURES.map((f) => <Field key={f} label={`${FEATURE_LABEL[f]} (US$)`} htmlFor={'f_' + f}>{usd('f_' + f)}</Field>)}</div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">{FEATURES.map((f) => <Field key={f} label={`${FEATURE_LABEL[f]} (US$)`} htmlFor={'f_' + f}>{usd('f_' + f)}</Field>)}</div>
           </div>
           <div className="space-y-3">
             <div><h3 className="text-sm font-semibold">Per person, per day</h3><p className="text-xs text-muted-foreground">Stops one nurse or one guest device from using up everyone's budget.</p></div>
-            <div className="grid gap-4 sm:grid-cols-3"><Field label="Signed-in nurse (US$)" htmlFor="userDailyUsd">{usd('userDailyUsd')}</Field><Field label="Guest device (US$)" htmlFor="guestDailyUsd">{usd('guestDailyUsd')}</Field></div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3"><Field label="Signed-in nurse (US$)" htmlFor="userDailyUsd">{usd('userDailyUsd')}</Field><Field label="Guest device (US$)" htmlFor="guestDailyUsd">{usd('guestDailyUsd')}</Field></div>
           </div>
         </CardContent>
         <CardFooter><Button type="submit" disabled={busy}>Save budget</Button></CardFooter>

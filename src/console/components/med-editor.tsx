@@ -128,7 +128,7 @@ export function MedEditor({ row, open, onClose, onChanged }: { row: MedRow | nul
                 {changes.map(([k, a, b]) => (
                   <div key={k} className="rounded-md border bg-background p-2.5 text-foreground">
                     <div className="mb-1.5 text-xs font-medium text-muted-foreground">{k}</div>
-                    <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <p className="whitespace-pre-wrap break-words rounded bg-destructive/10 p-2 text-xs"><span className="mb-0.5 block font-medium">Now</span>{a}</p>
                       <p className="whitespace-pre-wrap break-words rounded bg-success/10 p-2 text-xs"><span className="mb-0.5 block font-medium">Draft</span>{b}</p>
                     </div>
@@ -143,7 +143,7 @@ export function MedEditor({ row, open, onClose, onChanged }: { row: MedRow | nul
             <TabsList className="mb-4 w-full"><TabsTrigger value="card">Card</TabsTrigger><TabsTrigger value="evidence">Evidence</TabsTrigger><TabsTrigger value="extras">Extras</TabsTrigger></TabsList>
 
             <TabsContent value="card" className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Drug name" htmlFor="name"><Input id="name" value={m.name} onChange={(e) => set('name', e.target.value)} /></Field>
                 <Field label="Drug class" htmlFor="cls"><Input id="cls" value={m.cls} onChange={(e) => set('cls', e.target.value)} /></Field>
                 <Field label="Canadian brand names" htmlFor="brand" className="sm:col-span-2"><Input id="brand" value={m.brand} onChange={(e) => set('brand', e.target.value)} /></Field>
@@ -159,7 +159,7 @@ export function MedEditor({ row, open, onClose, onChanged }: { row: MedRow | nul
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Character shape (route)"><Select value={m.shape} onValueChange={(v) => set('shape', v as Shape)}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{SHAPES.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select></Field>
                 <div className="grid grid-cols-[1fr_1fr_4.5rem] gap-2">
                   <Field label="Colour 1" htmlFor="c1"><input id="c1" type="color" value={m.c1} onChange={(e) => set('c1', e.target.value)} className="h-9 w-full cursor-pointer rounded-md border bg-transparent p-1" /></Field>
