@@ -1,0 +1,40 @@
+/* Med Squad card extras (ui/medExtras.ts) and the always-there Ask Nova button (ui/novaFab.ts). */
+.mc-note { margin-top: 8px; font-size: 12.5px; line-height: 1.35; color: var(--dim); }
+.mc-diagram .chain { margin-top: 10px; }
+
+.mc-conf { list-style: none; margin: 6px 0 0 !important; display: grid; gap: 10px; }
+.mc-conf li { display: flex; gap: 10px; align-items: flex-start; margin: 0; }
+.mc-conf .lvl { flex: none; margin-top: 2px; min-width: 70px; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; text-align: center; color: #1b1f4d; }
+.mc-conf .lvl.avoid { background: #ff8a8a; }
+.mc-conf .lvl.caution { background: #ffd166; }
+.mc-conf .lvl.monitor { background: #8fd3ff; }
+.mc-conf div { min-width: 0; }
+.mc-conf p { margin: 2px 0 0; font-size: 14.5px; }
+.mc-conf details { margin-top: 4px; font-size: 13.5px; }
+.mc-conf summary { cursor: pointer; color: var(--dim); }
+.mc-conf blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid rgba(255, 255, 255, .3); font-style: italic; overflow-wrap: anywhere; }
+.mc-conf a, .mc-src a { color: #9fd8ff; overflow-wrap: anywhere; }
+
+.mc-pics { margin-top: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mc-pics figure { margin: 0; min-width: 0; }
+.mc-pics a { display: block; border-radius: 12px; overflow: hidden; background: #fff; }
+.mc-pics img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; }
+.mc-pics figcaption { margin-top: 3px; font-size: 11.5px; line-height: 1.3; color: var(--dim); }
+
+.mc-src { list-style: none; margin: 6px 0 0 !important; display: grid; gap: 6px; }
+.mc-src li { margin: 0; font-size: 14px; }
+
+.nova-fab {
+  position: fixed; z-index: 40; right: 14px; bottom: calc(var(--sb, 0px) + 14px);
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; cursor: pointer;
+  color: #fff; font: inherit; font-size: 14px; background: rgba(28, 34, 98, .92); border: 1.5px solid rgba(143, 123, 255, .6);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .35); -webkit-tap-highlight-color: transparent;
+}
+.nova-fab:active { transform: scale(.96); }
+/* Out of the way of a live case, a card, a guide, Nova's own sheet and the sign-in sheet. */
+body:has(.screen.home, .screen.sim, .overlay.open, .guide-ov, .nova-sheet) .nova-fab { display: none; }
+@media (max-width: 380px) { .nova-fab b { display: none; } .nova-fab { padding-right: 8px; } }
+
+/* The home screen's Ask Nova tile */
+.learn-tile.nov { --g: #4cc9ff; --i: 5; }
+.learn-tile.nov::before { animation-delay: -4.2s; }

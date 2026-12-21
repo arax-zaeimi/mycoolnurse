@@ -1,4 +1,5 @@
 import type { Med } from '../data/meds';
+import { esc } from './html';
 
 /**
  * Med Buddy character art in pure CSS: the shape tells you the route.
@@ -9,7 +10,7 @@ export function buddyHTML(m: Med, size: 's' | 'm' | 'l' | 'xl' = 'm', mood: 'hap
     <div class="b-body">
       <div class="b-face"><i class="eye"></i><i class="eye"></i><b class="mouth"></b><s class="blush l"></s><s class="blush r"></s></div>
     </div>
-    ${locked ? '<span class="b-acc">❔</span>' : `<span class="b-acc">${m.acc}</span>`}
+    ${locked ? '<span class="b-acc">❔</span>' : `<span class="b-acc">${esc(m.acc)}</span>`}
   </div>`;
 }
 

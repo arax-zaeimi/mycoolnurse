@@ -124,3 +124,23 @@ test('the server\'s cards replace built-in ones, add new ones, and hide the ones
   applyMeds([], []);
   assert.equal(MEDS.length, count, 'nothing to change when the server has nothing');
 });
+
+test('card extras: built-in cards show none, and anything from the server is escaped and links stay https', async () => {
+  const { medExtrasHTML } = await import('../src/ui/medExtras');
+  const { MEDS } = await import('../src/data/meds');
+  assert.equal(medExtrasHTML(MEDS[0]), '');
+
+  const html = medExtrasHTML({
+    ...MEDS[0],
+    diagram: { title: 'How <b>it</b> works', steps: [{ label: 'One', text: 'a <script>x</script>' }, { label: 'Two', text: 'b' }] },
+    conflicts: [{ with: 'Drug <img src=x>', level: 'avoid', why: 'bad "mix"', quote: 'never <i>combine</i>', url: 'https://dailymed.nlm.nih.gov/x' }, { with: 'Other', level: 'monitor', why: 'w', quote: 'q', url: 'javascript:alert(1)' }],
+    pictures: [{ url: 'https://dailymed.nlm.nih.gov/a.jpg', caption: 'Pic "1"', credit: 'DailyMed', page: 'https://dailymed.nlm.nih.gov/p' }, { url: 'http://insecure.example/a.jpg', caption: 'no', credit: 'x', page: 'x' }],
+    sources: [{ name: 'Label', url: 'https://dailymed.nlm.nih.gov/l' }, { name: 'Bad', url: 'javascript:alert(1)' }],
+  });
+  assert.ok(!/<script|<img src=x|<b>it|<i>combine/.test(html), 'no markup gets through');
+  assert.ok(html.includes('&lt;img src=x&gt;') && html.includes('Pic &quot;1&quot;'));
+  assert.ok(!html.includes('javascript:') && !html.includes('insecure.example'));
+  assert.equal((html.match(/<img /g) || []).length, 1, 'only the https picture');
+  assert.ok(html.includes('Avoid') && html.includes('Monitor') && html.includes('DailyMed'));
+  assert.ok(html.includes('class="chain"'), 'the diagram is a numbered chain');
+});

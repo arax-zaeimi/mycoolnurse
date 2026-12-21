@@ -170,10 +170,9 @@
 
 /* Skills & Equipment */
 .learn-tile.skl { --g: #4cc9ff; }
-/* Five tiles in two rows: three, then two. */
+/* Six tiles in two rows of three. */
 .learn-tiles { grid-template-columns: repeat(6, 1fr); }
 .learn-tiles .learn-tile { grid-column: span 2; }
-.learn-tiles .learn-tile:nth-child(n + 4) { grid-column: span 3; }
 .skills .seg.off { opacity: .4; }
 .sk-list, .sk-page { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 2px calc(28px + var(--sb)); }
 .sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 11px; }
