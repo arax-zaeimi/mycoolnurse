@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Activity, ExternalLink, LayoutDashboard, LogOut, Menu, Moon, Pill, ScrollText, Sun, type LucideIcon } from 'lucide-react';
+import { Activity, ClipboardList, ExternalLink, LayoutDashboard, LogOut, Menu, Moon, Pill, ScrollText, Sun, type LucideIcon } from 'lucide-react';
 import { Button } from '@/console/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/console/components/ui/sheet';
 import { Separator } from '@/console/components/ui/separator';
@@ -19,6 +19,7 @@ interface Page { id: string; label: string; icon: LucideIcon; group: string; ren
 const PAGES: Page[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, group: 'Monitor', render: ({ go }) => <Overview onGo={go} /> },
   { id: 'logs', label: 'Logs', icon: ScrollText, group: 'Monitor', render: ({ arg }) => <Logs arg={arg} /> },
+  { id: 'audit', label: 'Audit trail', icon: ClipboardList, group: 'Manage', render: ({ arg }) => <Logs arg={arg} audit /> },
   { id: 'meds', label: 'Med Squad', icon: Pill, group: 'Manage', render: () => <MedSquad /> },
 ];
 const GROUPS = ['Monitor', 'Money', 'AI', 'Community', 'Manage'];
