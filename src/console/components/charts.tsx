@@ -20,7 +20,7 @@ export function BarsChart({ series, labels, fmt, height = 220, every = 1, line }
         <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={6} interval={every - 1} />
         <YAxis width={46} tickLine={false} axisLine={false} tickFormatter={fmt} />
         <ChartTooltip content={<ChartTooltipContent formatter={fmt ? (v) => fmt(Number(v)) : undefined} />} />
-        {series.length > 1 && <ChartLegend content={<ChartLegendContent />} />}
+        {series.length > 1 && <ChartLegend content={<ChartLegendContent className="flex-wrap gap-x-4 gap-y-1" />} />}
         {line && <ReferenceLine y={line.value} stroke="var(--destructive)" strokeDasharray="4 3" label={{ value: line.label, position: 'insideTopRight', fill: 'var(--muted-foreground)', fontSize: 11 }} />}
         {series.map((s, i) => <Bar key={s.key} dataKey={s.key} stackId="a" fill={`var(--color-${s.key})`} radius={i === series.length - 1 ? [3, 3, 0, 0] : 0} />)}
       </BarChart>
@@ -37,7 +37,7 @@ export function LinesChart({ series, labels, fmt, height = 200, every = 1 }: Com
         <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={6} interval={every - 1} />
         <YAxis width={46} tickLine={false} axisLine={false} tickFormatter={fmt} />
         <ChartTooltip content={<ChartTooltipContent formatter={fmt ? (v) => fmt(Number(v)) : undefined} />} />
-        {series.length > 1 && <ChartLegend content={<ChartLegendContent />} />}
+        {series.length > 1 && <ChartLegend content={<ChartLegendContent className="flex-wrap gap-x-4 gap-y-1" />} />}
         {series.map((s) => <Line key={s.key} dataKey={s.key} type="monotone" stroke={`var(--color-${s.key})`} strokeWidth={2} dot={false} />)}
       </LineChart>
     </ChartContainer>

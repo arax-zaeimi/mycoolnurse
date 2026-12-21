@@ -84,7 +84,7 @@ export function Overview({ onGo }: { onGo: (id: string) => void }) {
         <Stat icon={ShieldAlert} label="Moderation" value={h.switches.modMode} hint={<>{link('moderation', 'Change policy')}</>} />
       </StatGrid>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle className="text-base">Budget</CardTitle></CardHeader>
           <CardContent className="space-y-5">
