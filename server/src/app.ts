@@ -9,6 +9,7 @@ import { ask } from './routes/tutor.js';
 import { getProgress, putProgress } from './routes/progress.js';
 import { publishedContent, listContent, saveContent, deleteContent } from './routes/content.js';
 import { learn, learnPoll } from './routes/learn.js';
+import { publishedMeds, listMeds, saveMedRoute, deleteMedRoute } from './routes/meds.js';
 import * as admin from './routes/admin.js';
 import * as sim from './routes/sim.js';
 import * as rooms from './routes/rooms.js';
@@ -29,6 +30,7 @@ const ROUTES: Route[] = [
   { method: 'POST', path: '/learn', access: 'anyone', handler: learn },
   { method: 'POST', path: '/learn/poll', access: 'anyone', handler: learnPoll },
   { method: 'GET', path: '/content', access: 'anyone', handler: publishedContent },
+  { method: 'GET', path: '/meds', access: 'anyone', handler: publishedMeds },
   { method: 'POST', path: '/sim/start', access: 'anyone', handler: sim.start },
   { method: 'POST', path: '/sim/next', access: 'anyone', handler: sim.next },
   { method: 'POST', path: '/sim/answer', access: 'anyone', handler: sim.answer },
@@ -62,6 +64,9 @@ const ROUTES: Route[] = [
   { method: 'GET', path: '/admin/content', access: 'admin', handler: listContent },
   { method: 'PUT', path: '/admin/content/:arg', access: 'admin', handler: saveContent },
   { method: 'DELETE', path: '/admin/content/:arg', access: 'admin', handler: deleteContent },
+  { method: 'GET', path: '/admin/meds', access: 'admin', handler: listMeds },
+  { method: 'PUT', path: '/admin/meds/:arg', access: 'admin', handler: saveMedRoute },
+  { method: 'DELETE', path: '/admin/meds/:arg', access: 'admin', handler: deleteMedRoute },
   { method: 'GET', path: '/admin/flags', access: 'admin', handler: flags.list },
   { method: 'POST', path: '/admin/flags/:arg', access: 'admin', handler: flags.review },
   { method: 'GET', path: '/admin/moderation', access: 'admin', handler: ops.moderation },

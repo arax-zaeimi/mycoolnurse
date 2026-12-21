@@ -14,6 +14,7 @@ import { sfx } from './core/fx';
 import { home } from './ui/screens';
 import { completeSignIn } from './net/api';
 import { startSync } from './net/sync';
+import { ensureMeds } from './net/meds';
 import { watchErrors, reportLoad } from './net/status';
 
 watchErrors();
@@ -33,6 +34,8 @@ const signedIn = completeSignIn().catch(() => false).then(() => startSync()).cat
 Promise.all([
   Promise.race([Promise.all(fontLoads), new Promise((r) => setTimeout(r, 1500))]),
   Promise.race([signedIn, new Promise((r) => setTimeout(r, 2500))]),
+  // The Med Squad's cards: the built-in ones are there if the server is slow.
+  Promise.race([ensureMeds(), new Promise((r) => setTimeout(r, 2500))]),
 ]).finally(() => {
   // An invite link (#join=CODE) opens the co-op screen with the code filled in.
   // An invite opened before signing in comes back from sessionStorage.

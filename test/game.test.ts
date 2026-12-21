@@ -107,3 +107,20 @@ test('videos only play inside the app from the known hosts', () => {
   assert.equal(embedUrl('https://barabus.tru.ca/nursing/x.html'), 'https://barabus.tru.ca/nursing/x.html');
   assert.equal(embedUrl('https://evil.example/x.html'), null);
 });
+
+test('the server\'s cards replace built-in ones, add new ones, and hide the ones the admin hid', async () => {
+  const { applyMeds } = await import('../src/net/meds');
+  const { MEDS, MED } = await import('../src/data/meds');
+  const first = MEDS[0], count = MEDS.length;
+  const changed = { ...first, nick: 'Renamed' };
+  const added = { ...first, id: 'brand-new', name: 'Brand New' };
+  const hide = MEDS[1].id;
+  applyMeds([changed, added], [hide]);
+  assert.equal(MED[first.id].nick, 'Renamed');
+  assert.equal(MEDS.find((m) => m.id === first.id)!.nick, 'Renamed');
+  assert.ok(MED['brand-new'] && MEDS.some((m) => m.id === 'brand-new'));
+  assert.ok(!MED[hide] && !MEDS.some((m) => m.id === hide));
+  assert.equal(MEDS.length, count, 'one added, one hidden');
+  applyMeds([], []);
+  assert.equal(MEDS.length, count, 'nothing to change when the server has nothing');
+});
