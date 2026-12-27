@@ -96,6 +96,7 @@ export function home() {
           <button class="learn-tile ncl" data-a="nclex"><span>🎓</span><b>NCLEX</b></button>
           <button class="learn-tile nov" data-a="nova"><span>💬</span><b>Ask Nova</b></button>
         </nav>
+        <a class="credit" href="https://arax.zaeimi.dev/" target="_blank" rel="author noopener">Built by Arax Zaeimi</a>
       </div>
       </div>
     </section>`);

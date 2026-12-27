@@ -170,6 +170,7 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
   -webkit-overflow-scrolling: touch; scrollbar-width: none; touch-action: pan-y;
 }
 .screen.home::-webkit-scrollbar { display: none; }
+.home .credit { align-self: center; font-size: 13px; color: inherit; opacity: .7; }
 .screen.home > * { flex-shrink: 0; }
 .home .stage-space { flex: 1 0 clamp(170px, 30svh, 340px); min-height: 0; cursor: pointer; }
 @media (max-height: 720px) {

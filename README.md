@@ -1,5 +1,7 @@
 # MyCoolNurse ✚
 
+Built by [Arax Zaeimi](https://arax.zaeimi.dev), Backend & AI Engineer.
+
 A 3D clinical-judgment game for nurses, from students to expert critical-care nurses. Pick a unit and work a shift of AI-written patients who change with every decision you make, at a difficulty that adapts to you.
 
 ## Play it
