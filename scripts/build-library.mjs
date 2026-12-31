@@ -18,6 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { FORMULARY, HIGH_ALERT, UNITS } from './formulary.mjs';
+import { mentions, notThisClass } from '../src/library/ix-text.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = path.join(ROOT, 'scripts', '.cache');
@@ -327,25 +328,13 @@ const CLASS_TERMS = {
   'Neuromuscular Nondepolarizing Blocker': ['neuromuscular blocking', 'neuromuscular blocker'],
   'Phosphate Binder': ['phosphate binder', 'phosphate binders'],
 };
+// Most serious first. The checker reads them from rules.json.
 const LEVELS = [
   [/contraindicated|do not (use|administer|co-?administer)|must not/i, 'contraindicated'],
   [/avoid|not recommended|should not be (used|given|coadministered)/i, 'avoid'],
   [/fatal|death|life[- ]threatening|serious|severe/i, 'serious'],
-  [/monitor|adjust|reduce the dose|dose (adjustment|reduction)|caution|toxicity|increase[sd]? (the )?(serum|plasma|blood)|(serum|plasma) (levels|concentrations)/i, 'monitor'],
+  [/monitor|adjust|reduce the dose|dose (adjustment|reduction)|caution|toxicity|increase[sd]? (the )?(serum|plasma|blood)|(serum|plasma) (levels|concentrations)|risk of|potentiat|(increase|decrease|reduce|raise|double)[sd]? [^.;]{0,60}(concentrations?|levels?|exposure|effects?|efficacy|absorption|response|half-life|potassium|heart rate)|(increase|decrease|reduction)[sd]? (in |the )?(\w+ )?(dose|dosage)|observed closely|worsen|increases? in [^.;]{0,20}potassium|counteract|antagoni[sz]|hyperkal|bradycardia|hypotensi/i, 'monitor'],
 ];
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-function sentencesWith(text, term) {
-  const re = new RegExp(`\\b${escapeRe(term)}\\b`, 'i');
-  const sents = text.replace(/\n+/g, ' ').split(/(?<=[.;:])\s+(?=[A-Z(•])/);
-  return sents.filter((s) => re.test(s) && s.length > 20).slice(0, 2).map((s) => trimText(s.trim(), 420));
-}
-
-function levelOf(text) {
-  for (const [re, lv] of LEVELS) if (re.test(text)) return lv;
-  return 'mention';
-}
-
 const SALTS = new Set(['sodium', 'potassium', 'calcium', 'magnesium', 'iron', 'insulin', 'activated', 'vitamin', 'dextrose', 'acetylsalicylic', 'sulfamethoxazole', 'levodopa', 'buprenorphine', 'sacubitril', 'piperacillin', 'amoxicillin', 'valproic', 'tranexamic', 'isosorbide', 'haloperidol', 'epoetin', 'sodium-zirconium']);
 const STOP = new Set(['sodium', 'potassium', 'calcium', 'magnesium', 'acid', 'hydrochloride', 'insulin', 'iron', 'vitamin']);
 
@@ -364,21 +353,24 @@ function mineInteractions(entries) {
       ].map((s) => s.trim()).filter((s) => s.length > 3 && !STOP.has(s.toLowerCase())));
       if (b.id === 'aspirin') names.add('aspirin');
       if (b.id === 'salbutamol') names.add('albuterol');
+      const rules = LEVELS.map(([re, lv]) => [re.source, re.flags, lv]);
+      // A label that names its own drug's family is often talking about itself.
+      const own = new Set((a.label?.epc || []).flatMap((c) => (/Opioid/.test(c) ? ['opioid', 'opioids'] : CLASS_TERMS[c] || [])));
       let hit = null;
       for (const n of names) {
-        const ex = sentencesWith(txt, n);
-        if (ex.length) { hit = { with: b.id, via: 'name', term: n, excerpt: ex }; break; }
+        const m = mentions(txt, n, rules, { minLength: 0 });
+        if (m) { hit = { with: b.id, via: 'name', term: n, ...m }; break; }
       }
       if (!hit) {
         for (const cls of b.label?.epc || []) {
           for (const term of CLASS_TERMS[cls] || []) {
-            const ex = sentencesWith(txt, term);
-            if (ex.length) { hit = { with: b.id, via: 'class', term, cls, excerpt: ex }; break; }
+            const m = mentions(txt, term, rules, { minLength: 0, followUps: !own.has(term), skip: notThisClass(cls) });
+            if (m) { hit = { with: b.id, via: 'class', term, cls, ...m }; break; }
           }
           if (hit) break;
         }
       }
-      if (hit) { hit.level = levelOf(hit.excerpt.join(' ')); a.interactions.push(hit); }
+      if (hit) a.interactions.push(hit);
     }
   }
 }
