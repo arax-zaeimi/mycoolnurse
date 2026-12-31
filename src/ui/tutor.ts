@@ -8,7 +8,11 @@ import { askTutor, tutorOn, TutorError, type TutorAnswer } from '../net/tutor';
 import { openFlag, flagButtonHTML } from './flag';
 import { showGuide } from './guide';
 
-export interface NovaContext { title: string; urls?: string[]; drug?: string; suggestions?: string[] }
+export interface NovaContext {
+  title: string; urls?: string[]; drug?: string; suggestions?: string[];
+  /** A question to start with: `q` is typed in for the nurse to change or send, `ask` is sent at once. */
+  q?: string; ask?: string;
+}
 
 const ERR: Record<string, string> = {
   off: 'Nova is switched off right now.',
@@ -50,7 +54,7 @@ export async function askNova(ctx: NovaContext) {
         <div data-out></div>`
         : `<div class="empty"><b>Nova isn't switched on yet</b><small>The AI tutor runs on the MyCoolNurse server, which keeps the AI keys private. It will switch on once the server is live.</small></div>`}
       </div>
-      ${on ? `<form class="nova-form"><input type="text" maxlength="500" placeholder="Ask about this ${ctx.drug ? 'drug' : 'lesson'}…" enterkeyhint="send" autocomplete="off" /><button class="btn violet small" type="submit">Ask</button></form>` : ''}
+      ${on ? `<form class="nova-form"><input type="text" maxlength="500" placeholder="Your question…" value="${esc(ctx.q || '')}" enterkeyhint="send" autocomplete="off" /><button class="btn violet small" type="submit">Ask</button></form>` : ''}
     </div>
   </div>`);
   document.body.appendChild(sheet);
@@ -92,6 +96,7 @@ export async function askNova(ctx: NovaContext) {
   }
   $(sheet, 'form').addEventListener('submit', (ev) => { ev.preventDefault(); input.blur(); ask(input.value); });
   sheet.querySelectorAll<HTMLElement>('[data-s]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.s!)));
+  if (ctx.ask) void ask(ctx.ask); else if (ctx.q) input.focus();
   out.addEventListener('click', (ev) => {
     const c = (ev.target as HTMLElement).closest<HTMLElement>('.cite');
     if (!c) return;

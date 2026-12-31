@@ -5,8 +5,9 @@ import { el, $, actions, shuffle, confetti, countUp } from './dom';
 import { setScene } from '../engine/gfx';
 import { sfx, buzz, feedback } from '../core/fx';
 import { save, persist, bestOf, recordBest } from '../core/store';
-import { drug } from './library';
+import { back as goBack, open, openStep } from './nav';
 import { esc } from './html';
+import { icon } from './icons';
 import { askNova } from './tutor';
 import { loadIndex, type IndexDrug } from '../library/data';
 import { ensureContent } from '../net/content';
@@ -38,9 +39,9 @@ function academyNow(back: Back) {
   go((root) => {
     setScene(null);
     const view = el(`
-    <section class="screen learn acad">
-      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Unit Academy</h2><span></span></header>
-      <div class="learn-body scroll">
+    <section class="screen hub calm learn acad">
+      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">${icon('left')}</button><h2>Unit Academy</h2><span></span></header>
+      <div class="learn-body scroll" data-scroll>
         <div class="hero-card acad-hero">
           <div class="acad-orbit"><span>🫁</span><span>🫀</span><span>💉</span><span>📈</span></div>
           <b>Moving to a new unit?</b>
@@ -59,22 +60,23 @@ function academyNow(back: Back) {
     </section>`);
     root.appendChild(view);
     view.querySelectorAll<SVGCircleElement>('.ring-fg').forEach((c) => requestAnimationFrame(() => c.classList.add('go')));
-    actions(view, { back, track: (b) => track(b.dataset.id!, () => academy(back)) });
+    actions(view, { back, track: (b) => open(`academy/${b.dataset.id}`) });
   });
 }
 
 // ─────────────────────── TRACK ───────────────────────
 export function track(id: string, back: Back) {
-  const t = trackById(id)!;
+  const t = trackById(id);
+  if (!t) return back();
   go((root) => {
     setScene(null);
     const nextIdx = Math.max(0, t.lessons.findIndex((l) => lessonStars(l) < 0));
     const shiftBest = bestOf('firstShift', t.id) ?? -1;
     const dripBest = bestOf('classMatch', t.id) ?? -1;
     const view = el(`
-    <section class="screen learn acad" style="--tc:${t.color}">
-      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>${esc(t.icon)} ${esc(t.name)}</h2><span></span></header>
-      <div class="learn-body scroll">
+    <section class="screen hub calm learn acad" style="--tc:${t.color}">
+      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">${icon('left')}</button><h2>${esc(t.icon)} ${esc(t.name)}</h2><span></span></header>
+      <div class="learn-body scroll" data-scroll>
         <div class="track-hero"><span class="th-ic">${esc(t.icon)}</span><b>${esc(t.full)}</b><small>${esc(t.tagline)}</small>${ring(trackDone(t), t.lessons.length, '#fff')}</div>
         <details class="bridge" ${trackDone(t) ? '' : 'open'}><summary>🧭 ${esc(t.bridge.title)}<i></i></summary><ul>${t.bridge.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>
 
@@ -100,13 +102,13 @@ export function track(id: string, back: Back) {
     </section>`);
     root.appendChild(view);
     view.querySelectorAll<SVGCircleElement>('.ring-fg').forEach((c) => requestAnimationFrame(() => c.classList.add('go')));
-    const self = () => track(id, back);
+    const self = () => goBack(`academy/${id}`);
     actions(view, {
       back,
-      lesson: (b) => lesson(t, t.lessons.find((l) => l.id === b.dataset.id)!, self),
-      med: (b) => drug(b.dataset.id!, self),
-      drip: () => dripMatch(t, self),
-      shift: () => firstShift(t, self),
+      lesson: (b) => openStep(() => lesson(t, t.lessons.find((l) => l.id === b.dataset.id)!, self)),
+      med: (b) => open(`drug/${b.dataset.id}`),
+      drip: () => openStep(() => dripMatch(t, self)),
+      shift: () => openStep(() => firstShift(t, self)),
       nova: () => askNova({
         title: t.full, urls: [...new Set(t.lessons.flatMap((l) => l.steps.map((s) => srcOf(s.src)?.url)).filter((u): u is string => !!u))].slice(0, 3),
         suggestions: t.id === 'icu' ? ['What are the risks of being on a ventilator?', 'What are the signs of sepsis?', 'How is ARDS treated?'] : ['What happens after a cardiac cath?', 'What does ventricular fibrillation do?', 'What should I teach after a pacemaker?'],
@@ -369,7 +371,7 @@ export function dripMatch(t: Track, back: Back) {
     let timer = 0, score = 0, streak = 0, round = 0;
     const ROUNDS = 10, SECS = 12;
     const stop = () => cancelAnimationFrame(timer);
-    actions(view, { back, again: () => dripMatch(t, back), label: (b) => drug(b.dataset.id!, () => dripMatch(t, back)) });
+    actions(view, { back, again: () => dripMatch(t, back), label: (b) => open(`drug/${b.dataset.id}`) });
 
     loadIndex().then((idx) => {
       const ids = new Set(t.meds.flatMap((g) => g.ids));

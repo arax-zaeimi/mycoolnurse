@@ -2,10 +2,12 @@ import { go } from './router';
 import { el, $, actions } from './dom';
 import { setScene } from '../engine/gfx';
 import { esc } from './html';
+import { icon } from './icons';
 import { JURISDICTIONS, CNA_CODE, ISMP, REPORTING, RETRIEVED, type Jurisdiction } from '../data/standards';
 import { TEST_PLAN, CLIENT_NEEDS, EXAM_FACTS, NCJMM, PHARM_ACTIVITIES } from '../data/nclex';
 import { DEPT } from '../data/departments';
 import { runSim } from './sim';
+import { refresh, remember } from './nav';
 
 type Back = () => void;
 const J = Object.fromEntries(JURISDICTIONS.map((j) => [j.id, j]));
@@ -15,9 +17,9 @@ export function standards(back: Back, jid = 'on') {
   go((root) => {
     setScene(null);
     const view = el(`
-    <section class="screen learn">
-      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Nursing standards</h2><span></span></header>
-      <div class="learn-body scroll">
+    <section class="screen hub calm learn">
+      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">${icon('left')}</button><h2>Nursing standards</h2><span></span></header>
+      <div class="learn-body scroll" data-scroll>
         <div class="hero-card std">
           <div class="maple">🍁</div>
           <b>Medication standards across Canada</b>
@@ -58,9 +60,10 @@ export function standards(back: Back, jid = 'on') {
         view.querySelectorAll('.prov-b').forEach((x) => x.classList.toggle('on', x === b));
         b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
         jid = b.dataset.id!;
+        remember({ j: jid });
         show(jid);
       },
-      quiz: () => standardsCase(J[jid], () => standards(back, jid)),
+      quiz: () => standardsCase(J[jid], refresh),
     });
   });
 }
@@ -98,9 +101,9 @@ export function nclex(back: Back) {
       return s;
     }).join('');
     const view = el(`
-    <section class="screen learn">
-      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>NCLEX Lab</h2><span></span></header>
-      <div class="learn-body scroll">
+    <section class="screen hub calm learn">
+      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">${icon('left')}</button><h2>NCLEX Lab</h2><span></span></header>
+      <div class="learn-body scroll" data-scroll>
         <div class="hero-card nclex"><div class="maple">🎓</div><b>${esc(TEST_PLAN.title)}</b><small>${esc(TEST_PLAN.by)} · ${esc(TEST_PLAN.effective)}</small>
           <a class="ext" href="${TEST_PLAN.url}" target="_blank" rel="noopener">Open the official test plan (PDF) ↗</a></div>
 
@@ -141,7 +144,7 @@ export function nclex(back: Back) {
     setTimeout(() => focus(5), 1300);
     actions(view, {
       back,
-      cj: (b) => ngnCase(b.dataset.id!, () => nclex(back)),
+      cj: (b) => ngnCase(b.dataset.id!, refresh),
       seg: (b) => focus(Number(b.dataset.i)),
     }, ['seg']);
   });

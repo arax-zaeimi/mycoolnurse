@@ -13,54 +13,14 @@
     padding-left: max(18px, var(--sl, 0px) + 18px, (100% - var(--col)) / 2);
     padding-right: max(18px, var(--sr, 0px) + 18px, (100% - var(--col)) / 2);
   }
-  .screen.depts, .screen.squad, .screen.learn { --col: 1120px; }
+  .screen.depts, .screen.learn { --col: 1120px; }
 }
 :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); }
 
 /* ── Lists become grids once there's room for two cards side by side ── */
 @media (min-width: 760px) {
   .dept-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-content: start; }
-  .squad-grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 14px; }
-  .lib-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-content: start; }
-  .lib-list > :not(.lib-card) { grid-column: 1 / -1; }
   .tracks, .cj-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
-}
-
-/* ── Home on a tall tablet: the same layout, a little roomier ── */
-@media (min-width: 600px) and (orientation: portrait) {
-  .screen.home { --col: 620px; }
-  .home .stage-space { flex-basis: clamp(260px, 34svh, 460px); }
-}
-
-/* ── Home on a wide screen: the nurse on the left, everything to do on the right ── */
-@media (orientation: landscape) and (min-width: 640px) {
-  .screen.home {
-    --col: 1180px;
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
-    grid-template-rows: auto minmax(160px, 1fr) auto auto;
-    grid-template-areas: "top top" "stage side" "logo side" "tag side";
-    column-gap: clamp(20px, 5vw, 72px); align-content: stretch;
-  }
-  .home .topbar { grid-area: top; }
-  .home .stage-space { grid-area: stage; min-height: 160px; }
-  .home .logo { grid-area: logo; }
-  .home .tagline { grid-area: tag; margin-bottom: 0; }
-  .home .home-side { grid-area: side; align-self: center; display: flex; flex-direction: column; padding: 8px 0; }
-  .home .say { white-space: normal; max-width: 90%; text-align: center; }
-}
-/* Phones held sideways: short screens, so the logo shrinks and the four tiles share a row. */
-@media (orientation: landscape) and (max-height: 520px) {
-  .screen.home { grid-template-rows: auto minmax(150px, 1fr) auto; grid-template-areas: "top top" "stage side" "logo side"; }
-  .home .tagline { display: none; }
-  .home .logo .l1 { font-size: 20px; }
-  .home .logo .l2 { font-size: 38px; }
-  .home .logo em { font-size: 24px; }
-  .home .motd { margin-bottom: 8px; padding-block: 4px; }
-  .home .home-actions { gap: 10px; }
-  .home .btn.big { padding: 12px 18px; font-size: 19px; }
-  .home .learn-tiles { grid-template-columns: repeat(6, 1fr); }
-  .home .learn-tiles .learn-tile:nth-child(n) { grid-column: auto; }
-  .home .learn-tile { padding-inline: 4px; }
 }
 
 /* ── Live cases and the 3D unit: the case panel becomes a column on the right ── */

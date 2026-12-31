@@ -7,7 +7,6 @@
   background: linear-gradient(135deg, var(--violet), var(--sky)); box-shadow: 0 6px 0 var(--violet-d);
   font-size: 17px; padding-block: 13px;
 }
-.home .join-link { margin: -8px auto -4px; font-size: 14.5px; }
 .start-sheet .coop-err { margin: 0; }
 .banner {
   padding: 10px 14px; border-radius: 16px; font-size: 14px; font-weight: 500; line-height: 1.35;

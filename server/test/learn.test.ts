@@ -237,6 +237,9 @@ test("a guest's daily cap stops the next guide, never one that has started", asy
 
 test('official web pages are all on allowed sites, and unknown ids are refused', () => {
   for (const id of WEB_IDS) assert.ok(isOfficialUrl(webUrl(id)!), id);
+  // The handbook's textbooks, and only that site of the publisher.
+  assert.ok(isOfficialUrl('https://wtcs.pressbooks.pub/healthalts/chapter/5-7-heart-failure/'));
+  assert.ok(!isOfficialUrl('https://other.pressbooks.pub/healthalts/'));
   assert.equal(webUrl('not-a-page'), undefined);
   assert.equal(webUrl('constructor'), undefined);
 });

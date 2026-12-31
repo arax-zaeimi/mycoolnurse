@@ -2,7 +2,7 @@
 
 Built by [Arax Zaeimi](https://arax.zaeimi.dev), Backend & AI Engineer.
 
-A 3D clinical-judgment game for nurses, from students to expert critical-care nurses. Pick a unit and work a shift of AI-written patients who change with every decision you make, at a difficulty that adapts to you.
+A handbook and a 3D game for nurses, from students to expert critical-care nurses. Look up a disease, a medication or a skill in seconds, every fact with its official source. Then, when you feel like it, work a shift of AI-written patients who change with every decision you make, at a difficulty that adapts to you.
 
 ## Play it
 
@@ -13,31 +13,44 @@ npm run dev          # opens on http://localhost:5173 and prints a Network URL
 
 Open the **Network URL** on your phone (same Wi‑Fi) to play it on Android or iPhone.
 
-The game fits phones, tablets and computers. Held upright, a phone gets the phone layout. Anything wider gets the whole window ([src/styles/big.css](src/styles/big.css)): menus turn into grids, Home puts the nurse beside the buttons, and in a case the panel becomes a column on the right so the 3D unit fills the rest ([src/ui/layout.ts](src/ui/layout.ts) decides when).
+The game fits phones, tablets and computers. Held upright, a phone gets the phone layout. Anything wider gets the whole window ([src/styles/big.css](src/styles/big.css)): menus turn into grids, the tabs move to the left edge, and in a case the panel becomes a column on the right so the 3D unit fills the rest ([src/ui/layout.ts](src/ui/layout.ts) decides when).
 Production build: `npm run build` → `dist/`.
 
-Shifts, NCLEX case studies and standards cases are written live by the AI on the server, so they need it (locally: `MOCK_LLM=1` gives a canned case, see [Running it locally](#running-it-locally)). The Drug Library, Academy, Med Squad and Suffix Smash work without it. The server also adds Ask Nova, nurse accounts with saved progress, and the admin console (see [The server](#the-server)).
+Shifts, NCLEX case studies and standards cases are written live by the AI on the server, so they need it (locally: `MOCK_LLM=1` gives a canned case, see [Running it locally](#running-it-locally)). Diseases, Medications, Skills, the Academy and Suffix Smash work without it. The server also adds Ask Nova, nurse accounts with saved progress, and the admin console (see [The server](#the-server)).
 
-## The game
+## The app
+
+Five tabs, always in the same place: **Home, Diseases, Meds, Skills, Practice**. Every page has its own address (`#disease/heart-failure`), so the back gesture, a reload and a shared link work.
 
 | Screen | What happens |
 | --- | --- |
-| **Home** | Nova, the mascot (tap her!), your level/XP, *Tonight's buddy*, the three game modes and the learning hub. |
+| **Home** | One search over diseases (also by symptom), medications, classes and skills; the nine body systems; the pages opened last; and one card for practice. |
+| **Diseases** | 47 diseases in nine colour-coded body systems. Every page has the same parts in the same order and colours: what it is (and what happens in the body, step by step), signs numbered on a body figure, when to get help now, nursing care (watch, do, teach) with links to the skills, tests, medications by class with the reason, a short example to think through, and Nova with the page's own sources. The *Sources* switch shows the exact words behind every line. |
+| **Meds** | 212 medications in 14 categories and 94 classes: what a class does, what to check, and the drugs in it. Lists for ISMP high-alert, boxed warnings, each unit, and every human drug marketed in Canada (1,841 ingredient sets from 11,515 Health Canada products). |
+| **A medication** | Its class and checks, the diseases it is used for, its Med Squad card (bedside tips, a memory hook, a quick check), then the official label, Canadian products and DINs, label-sourced interactions and sources. A drug without an in-depth page opens live from the official databases. |
+| **Practice** | Your level, live shifts, a friend's shift code, the Academy, Suffix Smash, NCLEX and standards. |
 | **Pick your unit** | ICU · CCU · ER · Hemodialysis · Mental Health · Med‑Surg · L&D · Pediatrics · OR/PACU · Oncology, and a focus: *Clinical judgment* or *Pharmacology & calcs*. |
 | **Shift (live cases)** | No prebuilt cases: the AI writes each patient live. You get a handover (SBAR), then several decision points, each with new vitals, labs, ABGs, rhythms, orders or MAR entries and a question: single best answer, select all that apply, priority ordering, a dose or infusion calculation, or a written answer such as an SBAR call (graded by the AI against a rubric). The patient improves or deteriorates from what you chose. Rhythms are drawn as ECG strips and vitals as trend charts. After each answer: what was right and why for every option, how it fits together as a flow, photos of the equipment, the take-away, a button for a full illustrated guide, and the exact lines from the official sources behind it. The case ends with a debrief (outcome, what was going on, strengths, gaps, clinical pearls). See [Live cases](#live-cases). |
 | **Suffix Smash** | 45-second arcade round: a drug name drops in, and you smash its family (‑olol, ‑pril, ‑sartan, ‑prazole…). |
-| **Med Squad** | Quick-reference cards, each linking to the drug's official label. 39 come built in; the admin can edit, hide or add more (Admin → Med Squad). Cards the AI drafted can also show a how-it-works diagram, conflicting drugs (with the label's own words), pictures from the drug's label and their sources. |
-| **Ask Nova** | Ask a question anywhere: from a card, a lesson or a drug page, from the Ask Nova tile on the home screen, or from the button that stays on screen. Nova answers from official pages, with pictures and exact quotes. |
-| **Drug Library** | Every human drug marketed in Canada (1,841 ingredient sets from 11,515 Health Canada products), searchable by name, brand or class. 212 of them have in-depth pages built ahead of time, with filters for unit, ISMP high-alert and boxed warnings: the official label, Canadian products and DINs, label-sourced interactions and sources. Every other drug opens a live page from the official databases. |
+| **Med Squad** | The character cards on the medication pages. 39 come built in; the admin can edit, hide or add more (Admin → Med Squad). Cards the AI drafted can also show a how-it-works diagram, conflicting drugs (with the label's own words), pictures from the drug's label and their sources. |
 | **Unit Academy** | For nurses moving to a new unit, starting with **ICU** and **Cardiology/CCU**. Each unit has lessons (cards, nursing-priority questions, put-the-steps-in-order drills and sort-it games), a *Class match* game built from the FDA drug classes of the unit's drugs, and a timed *First shift* challenge with 3 lives. Every lesson step links to the official page it was written from. |
 | **Skills & Equipment** | 100 pages of photos, diagrams and videos: IV lines and pumps, chest tubes, injections, catheters, airway, vital signs, and how the body works. Each page opens the real pictures, or an AI-made illustrated guide. |
-| **Ask Nova** | An AI tutor button on Academy lessons and drug pages. A short answer comes first, then an [illustrated guide](#illustrated-guides). It answers only from the official pages and labels behind what's on screen, with quotes. It runs on the MyCoolNurse server, which holds the AI keys; the admin picks Claude or OpenAI and the model. Off when there is no server. |
+| **Ask Nova** | One button, always in the same corner, that knows the page you are on. A short answer comes first, then an [illustrated guide](#illustrated-guides). It answers only from the official pages and labels behind what's on screen, with quotes. It runs on the MyCoolNurse server, which holds the AI keys; the admin picks Claude or OpenAI and the model. Off when there is no server. |
 | **Live search** | If the library doesn't have a drug, the app looks it up live in official databases (RxNorm, the FDA label, Health Canada's DPD and MedlinePlus) and shows the result on the same page. |
 | **Interaction checker** | Pick any two drugs. It reads both FDA labels live and quotes every sentence where one names the other or its class, tagged by the label's own wording (contraindicated, avoid, serious, monitor). |
 | **Standards** | Medication standards from every Canadian nursing regulator (CNO, OIIQ, BCCNM, CRNA, CRNS, CRNM, CNNB, NSNMR, PEICNM, NLCN, CNNN, YRNA), the CNA Code of Ethics, the ISMP Canada high-alert list, and a live standards case for the chosen province, grounded in that regulator's pages. |
 | **NCLEX Lab** | The 2026 NCLEX-RN Test Plan (client-needs chart, the six clinical judgment steps, the pharmacology activity statements) and live six-step case studies: one question per clinical judgment step, in eight settings. |
 
 Game mechanics: a difficulty level from 1 to 5 that moves after every answer, points for accuracy, difficulty and speed, a patient-stability meter, star ratings per unit, XP and nurse ranks (Fresh Grad → Unit Legend), haptics and synthesized sound.
+
+## The handbook
+
+The disease pages and medication classes are written by hand in [src/data/handbook/](src/data/handbook/), and nothing goes in without proof: each statement is stored with the exact words of the official page or label it comes from.
+
+- `npm test` checks, offline, that every label quote is in the label word for word, that every number in a statement is in its quote, that all 212 drugs are in exactly one class, and that every link leads somewhere.
+- `npm run check:handbook` opens every other page the handbook quotes and looks for each quote. Run it after editing, and now and then: pages change.
+
+To add a disease, add its pages to `sources.ts` and an entry to the file of its body system in `conditions/`. The checks prove the quotes, not the judgment: a clinical educator should review the pages before nurses rely on them.
 
 ## Live cases
 
@@ -85,7 +98,7 @@ A guide is saved and opens at once for the next nurse who needs the same topic a
 
 ## Co-op shifts
 
-Up to six nurses cover one unit together (sign-in required). One taps *Start Shift*, picks the unit, then *Invite nurses* and shares the code or the invite link (`…/#join=CODE`); friends open the link or tap *Have a shift code? Join a friend* on Home, pick a scrub colour, and the charge nurse starts the shift.
+Up to six nurses cover one unit together (sign-in required). One taps *Start a shift* under Practice, picks the unit, then *Invite nurses* and shares the code or the invite link (`…/#join=CODE`); friends open the link or tap *Have a shift code? Join a friend* under Practice, pick a scrub colour, and the charge nurse starts the shift.
 
 - **The unit grows with the team**: two beds per nurse, up to eight. Each nurse is drawn in their own scrub colour with an initials badge, and walks where they go.
 - **The charge nurse's app runs the unit**: pace, admissions and surprises (the AI shift director), relayed to everyone. If the charge nurse leaves or goes quiet for 45 s, the server hands the role to a teammate.
@@ -102,7 +115,7 @@ Every chat message and display name is checked before anyone sees it ([server/sr
 
 ### Reporting a problem
 
-A ⚑ button on case questions, explanations and debriefs, Nova's answers and drug pages sends a report to the admin's review queue, with a copy of what the nurse saw (for live cases, the stage with its answer key). A clinician checks it against the source and sets the outcome; the nurse sees it in Settings → *My reports*.
+A ⚑ button on case questions, explanations and debriefs, Nova's answers, disease pages and drug pages sends a report to the admin's review queue, with a copy of what the nurse saw (for live cases, the stage with its answer key). A clinician checks it against the source and sets the outcome; the nurse sees it in Settings → *My reports*.
 
 ## The learning method (instead of flashcards)
 
@@ -123,7 +136,7 @@ Learning loops:
 4. **Spaced practice**: cases for meds with low mastery or never seen come up more often.
 5. **Suffix Smash**: learn name stems once, recognise dozens of drugs.
 
-Content: live AI cases in 10 units, 39 Med Buddies, 12 drug-name families, 212 library drugs and 12 regulators. Static content lives in [src/data/](src/data/) and [public/library/](public/library/).
+Content: live AI cases in 10 units, 47 disease pages, 94 medication classes, 212 library drugs, 39 Med Buddies, 12 drug-name families and 12 regulators. Static content lives in [src/data/](src/data/) and [public/library/](public/library/).
 
 ## Sources (official only)
 
@@ -137,6 +150,8 @@ Every clinical fact in the app comes from one of these, and the app links to it:
 | Plain-language summaries (live search) | NLM [MedlinePlus Connect](https://medlineplus.gov/medlineplus-connect/overview/) |
 | High-alert medications | [ISMP Canada, Canadian High-Alert Medication List (2024)](https://ismpcanada.ca/) |
 | Nursing standards | Each provincial or territorial regulator's own documents, linked per point in [src/data/standards.ts](src/data/standards.ts) |
+| Disease pages | Open RN nursing textbooks (WisTech Open, CC BY 4.0): [Health Alterations](https://wtcs.pressbooks.pub/healthalts/) and [Nursing: Mental Health and Community Concepts](https://wtcs.pressbooks.pub/nursingmhcc/); [MedlinePlus](https://medlineplus.gov/), [NHLBI](https://www.nhlbi.nih.gov/health) and [NIMH](https://www.nimh.nih.gov/health) (NIH); [Heart & Stroke Foundation of Canada](https://www.heartandstroke.ca/). Each page is listed in [src/data/handbook/sources.ts](src/data/handbook/sources.ts) |
+| Icons | [Lucide](https://lucide.dev/), ISC licence |
 | Ethics | [CNA Code of Ethics for Nurses (2025)](https://cna-aiic.ca/en/nursing/regulated-nursing-in-canada/nursing-ethics/2025-coe) |
 | NCLEX-RN | NCSBN, [2026 NCLEX-RN Test Plan](https://www.ncsbn.org/files/2026_rn_test-plan.pdf) |
 | ASA in a heart attack | [Heart & Stroke Foundation of Canada](https://www.heartandstroke.ca/heart-disease/conditions/heart-attack) |
@@ -150,6 +165,7 @@ Every clinical fact in the app comes from one of these, and the app links to it:
 Things to know:
 
 - **Labels are US labels.** Health Canada product monographs aren't available as an open API, so the app shows the FDA label and links each drug to its DPD record, where the Canadian monograph lives. They can differ.
+- **The disease textbooks are American.** They are openly licensed and written for nurses. The pages leave out US lab units, but practice can still differ in Canada: a Canadian clinical educator should review them.
 - **Interactions are text matches.** The checker quotes what the labels say. It isn't a full interaction database, and "not mentioned" doesn't mean safe.
 - **ONA vs CNO.** The Ontario Nurses' Association is the union. Ontario's practice standards come from the regulator, the College of Nurses of Ontario.
 - **Case values use Canadian SI units** (mmol/L, g/L, µmol/L).

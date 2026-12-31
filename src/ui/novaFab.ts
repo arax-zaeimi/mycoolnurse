@@ -1,14 +1,17 @@
-// A small "Ask Nova" button that stays on screen, so a nurse can ask a question at any moment,
-// not only from a lesson or a drug page. It hides itself while a live case, a card, a guide or
-// Nova's own sheet is open (see .nova-fab in med.css). The home screen has its own Ask Nova tile.
+// The Ask Nova button: always in the same corner, and it knows the page it is on. It hides itself
+// during a live case and under a card, a guide or Nova's own sheet (see .nova-fab in med.css).
 import { tutorOn } from '../net/tutor';
-import { askNova } from './tutor';
+import { askNova, type NovaContext } from './tutor';
 
-/** Nova's sheet with no lesson behind it: the question is the nurse's own, and Nova finds the official pages. */
-export const askAnything = () => askNova({
+/** With no page behind it, the question is the nurse's own and Nova finds the official pages. */
+const ANYTHING: NovaContext = {
   title: 'Any nursing question',
   suggestions: ['What do I check before giving heparin?', 'How does a loop diuretic work?', 'How do I read a 12-lead ECG?'],
-});
+};
+
+let page: NovaContext | null = null;
+/** Tells Nova what the nurse is reading. A page takes it back (null) when it closes. */
+export const aboutPage = (ctx: NovaContext | null) => { page = ctx; };
 
 let mounted = false;
 
@@ -22,7 +25,7 @@ export function mountNovaFab() {
     b.type = 'button';
     b.setAttribute('aria-label', 'Ask Nova a question');
     b.innerHTML = '<span class="nova-orb sm"><i></i><i></i><i></i></span><b>Ask Nova</b>';
-    b.addEventListener('click', askAnything);
+    b.addEventListener('click', () => void askNova(page || ANYTHING));
     document.body.appendChild(b);
   });
 }
