@@ -2,22 +2,7 @@
 // where one mentions the other, by name or by drug class. Severity comes from the label's wording.
 import { loadDrug, loadRules, type DrugData, type Level } from './data';
 import { fdaLabelFor, joinTxt, type FdaLabel } from './live';
-
-// ── Text helpers ─────────────────────────────────────────────────────
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-function sentencesWith(text: string, term: string, max = 2): string[] {
-  const re = new RegExp(`\\b${escapeRe(term)}\\b`, 'i');
-  const sents = text.replace(/\n+/g, ' ').split(/(?<=[.;:])\s+(?=[A-Z(•])/);
-  // Skip table fragments from label Highlights such as "Risk of lithium toxicity (7.1) • Lithium:".
-  return sents.filter((s) => re.test(s) && s.length > 40 && !/:\s*$/.test(s.trim())).slice(0, max).map((s) => (s.length > 420 ? s.slice(0, 417) + '…' : s.trim()));
-}
-
-async function levelOf(text: string): Promise<Level> {
-  const { levels } = await loadRules();
-  for (const [src, flags, lv] of levels) if (new RegExp(src, flags).test(text)) return lv;
-  return 'mention';
-}
+import { mentions, notThisClass } from './ix-text.mjs';
 
 // ── Interaction checker ──────────────────────────────────────────────
 export interface Side { name: string; id?: string }
@@ -32,7 +17,7 @@ async function termsFor(side: Side, label: FdaLabel | null, local: DrugData | nu
   const epc = local?.classes.epc.length ? local.classes.epc : (label?.openfda?.pharm_class_epc || []).map((c) => c.replace(/ \[EPC\]$/, ''));
   const cls: [string, string][] = [];
   for (const c of epc) for (const t of classTerms[c] || []) cls.push([t, c]);
-  return { names: [...names], cls };
+  return { names: [...names], cls, epc };
 }
 
 async function interactionText(side: Side, local: DrugData | null) {
@@ -49,20 +34,27 @@ export async function checkPair(a: Side, b: Side) {
   const [la, lb] = await Promise.all([a.id ? loadDrug(a.id).catch(() => null) : null, b.id ? loadDrug(b.id).catch(() => null) : null]);
   const [ta, tb] = await Promise.all([interactionText(a, la), interactionText(b, lb)]);
   const findings: IxFinding[] = [];
-  const scan = async (from: Side, fromTxt: typeof ta, about: Side, aboutLabel: FdaLabel | null, aboutLocal: DrugData | null) => {
+  const scan = async (from: Side, fromTxt: typeof ta, fromLocal: DrugData | null, about: Side, aboutLabel: FdaLabel | null, aboutLocal: DrugData | null) => {
     if (!fromTxt.txt) return;
     const { names, cls } = await termsFor(about, aboutLabel, aboutLocal);
+    const { levels } = await loadRules();
+    const find = (term: string, followUps = true, skip?: RegExp) => mentions(fromTxt.txt, term, levels, { max: 3, minLength: 40, followUps, skip });
+    // A label that names its own drug's family is often talking about itself.
+    const mine = await termsFor(from, fromTxt.label, fromLocal);
+    const own = new Set(mine.cls.map(([t]) => t));
+    // Partial agonists have no class phrases of their own, but "opioids" in their label still includes them.
+    if (mine.epc.some((c) => /Opioid/.test(c))) own.add('opioid').add('opioids');
     for (const n of names) {
-      const ex = sentencesWith(fromTxt.txt, n, 3);
-      if (ex.length) { findings.push({ from: from.name, about: about.name, term: n, via: 'name', excerpt: ex, level: await levelOf(ex.join(' ')), source: fromTxt.src }); return; }
+      const m = find(n);
+      if (m) { findings.push({ from: from.name, about: about.name, term: n, via: 'name', ...m, source: fromTxt.src }); return; }
     }
-    for (const [t, c] of cls) {
-      const ex = sentencesWith(fromTxt.txt, t, 3);
-      if (ex.length) { findings.push({ from: from.name, about: about.name, term: t, via: 'class', cls: c, excerpt: ex, level: await levelOf(ex.join(' ')), source: fromTxt.src }); return; }
+    for (const [t, cl] of cls) {
+      const m = find(t, !own.has(t), notThisClass(cl));
+      if (m) { findings.push({ from: from.name, about: about.name, term: t, via: 'class', cls: cl, ...m, source: fromTxt.src }); return; }
     }
   };
-  await scan(a, ta, b, tb.label, lb);
-  await scan(b, tb, a, ta.label, la);
+  await scan(a, ta, la, b, tb.label, lb);
+  await scan(b, tb, lb, a, ta.label, la);
   // Fall back to the pre-mined library pairs if the live labels couldn't be read.
   if (!findings.length) {
     for (const [x, y, lx] of [[a, b, la], [b, a, lb]] as const) {
