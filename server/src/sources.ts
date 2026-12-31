@@ -12,6 +12,8 @@ export const SOURCE_HOSTS = [
   'nsnmr.ca', 'crnpei.ca', 'nlcn.ca', 'cnnn.ca', 'yukonnurses.ca',
   // BCcampus open textbooks (CC BY 4.0), e.g. Clinical Procedures for Safer Patient Care
   'opentextbc.ca',
+  // Open RN nursing textbooks (WisTech Open, CC BY 4.0): the handbook's disease pages quote them
+  'wtcs.pressbooks.pub',
 ];
 
 export function isOfficialUrl(raw: string): boolean {
@@ -78,7 +80,7 @@ export function htmlToText(html: string): string {
     .replace(/<li[^>]*>/gi, '\n- ').replace(/<\/(p|div|h[1-6]|li|tr|section)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-    .replace(/&#39;|&rsquo;|&#8217;/g, "'").replace(/&ldquo;|&rdquo;/g, '"').replace(/&#\d+;/g, ' ')
+    .replace(/&#39;|&rsquo;|&#8217;/g, "'").replace(/&ldquo;|&rdquo;/g, '"').replace(/&[mn]dash;|&#821[12];/g, '-').replace(/&#\d+;/g, ' ')
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').replace(/^\s*-?\s*$/gm, '').replace(/\n+/g, '\n').trim();
 }
 

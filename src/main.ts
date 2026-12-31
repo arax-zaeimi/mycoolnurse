@@ -10,9 +10,12 @@ import './styles/ward.css';
 import './styles/coop.css';
 import './styles/lesson.css';
 import './styles/med.css';
-import './styles/big.css'; // last: tablets, laptops, phones held sideways
+import './styles/big.css'; // tablets, laptops, phones held sideways
+import './styles/handbook.css'; // last: the calm look of everything to read
 import { sfx } from './core/fx';
-import { home } from './ui/screens';
+import * as nav from './ui/nav';
+import { show, wireLinks } from './ui/routes';
+import { mountTabs } from './ui/tabs';
 import { completeSignIn } from './net/api';
 import { startSync } from './net/sync';
 import { ensureMeds } from './net/meds';
@@ -43,10 +46,10 @@ Promise.all([
   // An invite opened before signing in comes back from sessionStorage.
   const code = /^#join=([A-Za-z0-9]{4,8})$/.exec(location.hash)?.[1] || sessionStorage.getItem('mcn.join');
   sessionStorage.removeItem('mcn.join');
-  if (code) {
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-    void import('./ui/coop').then((m) => m.coop(home, code.toUpperCase()));
-  } else home();
+  if (code) history.replaceState(null, '', `${location.pathname}${location.search}#join/${code}`);
+  wireLinks();
+  nav.start(show);
+  mountTabs(document.getElementById('stage')!);
   mountNovaFab();
   requestAnimationFrame(() => reportLoad());
 });

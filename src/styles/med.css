@@ -32,9 +32,5 @@
 }
 .nova-fab:active { transform: scale(.96); }
 /* Out of the way of a live case, a card, a guide, Nova's own sheet and the sign-in sheet. */
-body:has(.screen.home, .screen.sim, .overlay.open, .guide-ov, .nova-sheet) .nova-fab { display: none; }
+body:has(.screen.sim, .overlay.open, .guide-ov, .nova-sheet) .nova-fab { display: none; }
 @media (max-width: 380px) { .nova-fab b { display: none; } .nova-fab { padding-right: 8px; } }
-
-/* The home screen's Ask Nova tile */
-.learn-tile.nov { --g: #4cc9ff; --i: 5; }
-.learn-tile.nov::before { animation-delay: -4.2s; }

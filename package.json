@@ -9,7 +9,8 @@
     "build": "npm run check && vite build",
     "preview": "vite preview --host",
     "test": "tsx --test test/*.test.ts",
-    "check": "tsc --noEmit && tsc --noEmit -p test"
+    "check": "tsc --noEmit && tsc --noEmit -p test",
+    "check:handbook": "tsx scripts/check-handbook.ts"
   },
   "dependencies": {
     "@fontsource/fredoka": "^5.3.1",

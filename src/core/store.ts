@@ -53,11 +53,6 @@ export function medProg(id: string): MedProgress {
   return (save.meds[id] ??= { seen: 0, correct: 0, mastery: 0 });
 }
 
-/** Every Med Buddy is open now: shifts are live AI cases, not buddy picks. */
-export function isMet(_id: string) {
-  return true;
-}
-
 const TITLES = ['Fresh Grad', 'Float Nurse', 'Night Owl', 'Preceptor', 'Charge Nurse', 'Code Captain', 'Unit Legend'];
 
 export function levelInfo(xp: number) {

@@ -3,9 +3,11 @@
 // (the join screen below), wait in the lobby while they pick their scrub colours, then the charge
 // nurse (host) starts the shift and everyone goes into the same unit.
 import { go } from './router';
+import { openStep } from './nav';
 import { el, $, actions } from './dom';
 import { esc } from './html';
 import { setScene } from '../engine/gfx';
+import { icon } from './icons';
 import { DEPTS, DEPT } from '../data/departments';
 import { save, persist } from '../core/store';
 import { sfx, buzz } from '../core/fx';
@@ -50,8 +52,8 @@ export function coop(back: () => void, code = '') {
   go((root) => {
     setScene(null);
     const view = el(`
-    <section class="screen coop-entry">
-      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Join a shift</h2><span></span></header>
+    <section class="screen calm coop-entry">
+      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">${icon('left')}</button><h2>Join a shift</h2><span></span></header>
       <div class="scroll coop-body" data-body><div class="coop-wait"><span class="spin"></span></div></div>
     </section>`);
     root.appendChild(view);
@@ -77,7 +79,7 @@ export function coop(back: () => void, code = '') {
         </div>
         <p class="coop-err" data-err hidden></p>
       </div>
-      <p class="hint">Want to run your own? Tap <b>Start Shift</b>, pick a unit, then <b>Invite nurses</b>.</p>`;
+      <p class="hint">Want to run your own? Tap <b>Start a shift</b>, pick a unit, then <b>Invite nurses</b>.</p>`;
       const input = $<HTMLInputElement>(body, '[data-code]');
       input.addEventListener('input', () => { input.value = cleanCode(input.value); });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') $(body, '[data-a="join"]').click(); });
@@ -112,13 +114,13 @@ export function coop(back: () => void, code = '') {
 function lobby(room: RoomView, back: () => void) {
   const sub = me()!.sub;
   if (room.status === 'running') return enter(room, sub, back);
-  go((root) => {
+  openStep(() => go((root) => {
     setScene(null);
     const link = new RoomLink(room, sub);
     const dept = DEPT[room.unit];
     const view = el(`
-    <section class="screen coop-lobby" style="--dept:${dept?.color || '#2ee6c5'};--dept-d:${dept?.dark || '#13807a'}">
-      <header class="subbar"><button class="icon-btn" data-a="leave" aria-label="Leave">←</button><h2>${dept ? `${dept.emoji} ${esc(dept.name)}` : 'Co-op shift'}</h2><span class="link-dot" data-link title="Connection"></span></header>
+    <section class="screen calm coop-lobby" style="--dept:${dept?.color || '#2ee6c5'};--dept-d:${dept?.dark || '#13807a'}">
+      <header class="subbar"><button class="icon-btn" data-a="leave" aria-label="Leave">${icon('left')}</button><h2>${dept ? `${dept.emoji} ${esc(dept.name)}` : 'Co-op shift'}</h2><span class="link-dot" data-link title="Connection"></span></header>
       <div class="scroll coop-body">
         <div class="lobby-code">
           <small>Shift code</small>
@@ -146,7 +148,7 @@ function lobby(room: RoomView, back: () => void) {
       setTimeout(() => t.remove(), 3600);
     };
     const chat = $(view, '[data-chat]');
-    let entered = false;
+    let entered = false, gone = false;
 
     const draw = () => {
       const r = link.room;
@@ -171,10 +173,10 @@ function lobby(room: RoomView, back: () => void) {
       const m = link.member(e.from);
       if (e.type === 'join' && !replay && e.sub !== sub) { sfx.join(); buzz(15); line('✚', `${String(e.name)} joined the shift!`, String(e.color)); }
       if (e.type === 'leave' && !replay) line('👋', 'A nurse left the lobby.');
-      if (e.type === 'kick' && e.sub === sub) { link.close(); return void back(); }
+      if (e.type === 'kick' && e.sub === sub) { gone = true; link.close(); return void back(); }
       if ((e.type === 'chat' || e.type === 'quick') && m) line(m.name, String(e.text || ''), m.color);
       if (e.type === 'start') { entered = true; link.close(); return void enter(link.room, sub, back); }
-      if (e.type === 'end') { link.close(); return void back(); }
+      if (e.type === 'end') { gone = true; link.close(); return void back(); }
       draw();
     };
     link.onEvent(onEvent);
@@ -184,7 +186,7 @@ function lobby(room: RoomView, back: () => void) {
     void link.start().catch(() => toast('Couldn\'t reach the shift. Check your connection.'));
 
     actions(view, {
-      leave: async () => { link.close(); await new RoomLink(link.room, sub).leave(); back(); },
+      leave: async () => { gone = true; link.close(); await new RoomLink(link.room, sub).leave(); back(); },
       invite: () => void shareInvite(room.code, toast),
       copy: () => { void navigator.clipboard?.writeText(room.code).then(() => toast('Code copied')); },
       color: async (t) => {
@@ -200,8 +202,13 @@ function lobby(room: RoomView, back: () => void) {
       },
     });
 
-    return () => { if (!entered) link.close(); };
-  });
+    return () => {
+      if (entered) return;
+      link.close();
+      // Left with the back gesture: tell the others.
+      if (!gone) void new RoomLink(link.room, sub).leave();
+    };
+  }));
 }
 
 /** Into the unit: a fresh link replays the whole log, so the ward sees everything from the start. */

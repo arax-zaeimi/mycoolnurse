@@ -93,7 +93,6 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 .btn.violet { --c: var(--violet); --d: var(--violet-d); }
 .btn.sun { --c: #ffc21a; --d: var(--sun-d); color: #3a2400; text-shadow: 0 1px 0 rgba(255, 255, 255, .4); }
 .btn.coral { --c: var(--coral); --d: var(--coral-d); }
-.btn .play { font-size: 18px; }
 .icon-btn {
   width: 46px; height: 46px; flex: none; border-radius: 16px; font-size: 20px; display: grid; place-items: center;
   background: rgba(255, 255, 255, .1); border: 1.5px solid rgba(255, 255, 255, .16);
@@ -111,7 +110,6 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
   opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .25s, visibility .25s;
 }
 .overlay.open { opacity: 1; visibility: visible; pointer-events: auto; }
-.overlay.closing { opacity: 0; }
 .card {
   position: relative; width: 100%; max-width: 400px; max-height: 100%; overflow-y: auto; scrollbar-width: none;
   padding: 26px 22px 22px; border-radius: 30px; text-align: center;
@@ -144,75 +142,9 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 }
 .field input:focus { border-color: var(--teal); box-shadow: 0 0 0 4px rgba(46, 230, 197, .2); }
 
-/* ───────────── Home ───────────── */
-.topbar { display: flex; align-items: center; gap: 12px; }
-.profile {
-  flex: 1; display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 8px; border-radius: 22px;
-  background: rgba(255, 255, 255, .08); border: 1.5px solid rgba(255, 255, 255, .12);
-  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-}
-.p-ava {
-  width: 46px; height: 46px; border-radius: 16px; display: grid; place-items: center; flex: none;
-  background: linear-gradient(160deg, #6ff5dc, var(--teal)); border: 3px solid var(--navy);
-  font-weight: 700; font-size: 20px; color: var(--navy); position: relative;
-}
-.p-ava::after { content: 'LV'; position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font-size: 9px; padding: 1px 5px; border-radius: 6px; background: var(--sun); color: var(--navy); font-weight: 700; }
-.p-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.p-txt b { font-size: 16.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.p-txt small { font-size: 12.5px; color: var(--dim); margin-bottom: 5px; }
+/* ───────────── Progress ───────────── */
 .xp { height: 8px; border-radius: 9px; background: rgba(0, 0, 0, .35); overflow: hidden; }
 .xp i { display: block; height: 100%; border-radius: 9px; background: linear-gradient(90deg, var(--teal), #8ff7e5); transition: width 1.2s cubic-bezier(.3, .9, .3, 1); }
-.stage-space { flex: 1; position: relative; min-height: 120px; }
-/* Home scrolls when it doesn't fit (Safari's toolbars leave ~660px on an iPhone). The mascot is
-   drawn on the canvas behind and follows .stage-space, so she scrolls with the page. */
-.screen.home {
-  pointer-events: auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch; scrollbar-width: none; touch-action: pan-y;
-}
-.screen.home::-webkit-scrollbar { display: none; }
-.home .credit { align-self: center; font-size: 13px; color: inherit; opacity: .7; }
-.screen.home > * { flex-shrink: 0; }
-.home .stage-space { flex: 1 0 clamp(170px, 30svh, 340px); min-height: 0; cursor: pointer; }
-@media (max-height: 720px) {
-  .home .logo .l1 { font-size: 24px; }
-  .home .logo .l2 { font-size: 46px; }
-  .home .logo em { font-size: 28px; }
-  .home .tagline { margin: 4px 0 10px; font-size: 15px; }
-  .home .motd { margin-bottom: 10px; padding-block: 6px; }
-  .home .home-actions { gap: 12px; }
-  .home .btn.big { padding: 15px 20px; font-size: 21px; }
-}
-.say {
-  position: absolute; left: 50%; top: 4%; transform: translate(-50%, 10px) scale(.8); opacity: 0;
-  padding: 10px 16px; border-radius: 18px; background: #fff; color: var(--navy); font-weight: 600; font-size: 15px;
-  white-space: nowrap; box-shadow: 0 6px 0 rgba(0, 0, 0, .2); transition: all .35s cubic-bezier(.2, 1.4, .4, 1);
-}
-.say::after { content: ''; position: absolute; left: 50%; bottom: -8px; margin-left: -8px; border: 8px solid transparent; border-bottom: 0; border-top-color: #fff; }
-.say.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
-.logo { text-align: center; line-height: .9; margin-top: 6px; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, .3)); }
-.logo span { display: block; font-weight: 700; letter-spacing: -.5px; }
-.logo .l1 { font-size: 30px; color: var(--teal); transform: rotate(-3deg); }
-.logo .l2 {
-  font-size: 58px; color: #fff; -webkit-text-stroke: 2px var(--navy); paint-order: stroke fill;
-  text-shadow: 0 4px 0 var(--coral);
-}
-.logo em { font-style: normal; color: var(--coral); font-size: 34px; vertical-align: top; margin-left: 2px; -webkit-text-stroke: 0; text-shadow: none; display: inline-block; animation: pulse 1.6s ease-in-out infinite; }
-.tagline { text-align: center; color: var(--dim); font-weight: 500; margin: 6px 0 14px; font-size: 16px; }
-.motd {
-  display: flex; align-items: center; gap: 12px; text-align: left; margin-bottom: 14px; padding: 8px 14px 8px 10px; border-radius: 20px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--c1) 22%, transparent), rgba(255, 255, 255, .05));
-  border: 1.5px solid rgba(255, 255, 255, .12);
-}
-.motd .buddy { font-size: 10px; }
-.motd > span { flex: 1; display: flex; flex-direction: column; }
-.motd > span small { font-size: 12px; color: var(--dim); }
-.motd > span b { font-size: 17px; font-weight: 600; }
-.motd > span em { font-style: normal; font-size: 13px; color: var(--sun); }
-.motd > i { font-style: normal; font-size: 26px; color: var(--dim); }
-/* Groups the buddy and the buttons for the wide layout (big.css); on phones it adds nothing. */
-.home-side { display: contents; }
-.home-actions { display: flex; flex-direction: column; gap: 16px; }
-.home-actions .row .btn { font-size: 16px; padding: 13px 10px; flex-wrap: wrap; }
 
 /* ───────────── Sub screens ───────────── */
 .subbar { display: flex; align-items: center; gap: 12px; }
@@ -321,11 +253,6 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 
 .res-head.bad .res-badge { background: var(--sun); box-shadow: 0 4px 0 var(--sun-d); }
 .hero-row .buddy { font-size: 20px; }
-.nick {
-  display: inline-block; padding: 3px 10px; border-radius: 10px; font-weight: 700; font-size: 12.5px; letter-spacing: .5px;
-  background: var(--c1, var(--sun)); color: var(--navy); text-transform: uppercase;
-}
-.brand { color: var(--dim); font-size: 13.5px; }
 .speech {
   position: relative; margin-top: 8px; padding: 9px 12px; border-radius: 14px; background: #fff; color: var(--navy);
   font-weight: 600; font-size: 14.5px; line-height: 1.3;
@@ -334,7 +261,6 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 .power, .learn-row { margin-top: 12px; padding: 11px 13px; border-radius: 16px; background: rgba(255, 255, 255, .07); text-align: left; }
 .power b, .learn-row b { font-size: 14px; color: var(--sun); }
 .power p, .learn-row p { font-size: 15px; line-height: 1.38; margin-top: 3px; }
-.learn-row.hook { background: linear-gradient(120deg, rgba(143, 123, 255, .3), rgba(255, 93, 143, .18)); border: 1.5px solid rgba(143, 123, 255, .5); }
 .learn { animation: slideUp .4s cubic-bezier(.2, 1.2, .4, 1) both; }
 .quiz { margin-top: 12px; padding: 12px; border-radius: 18px; background: rgba(255, 210, 63, .1); border: 2px solid rgba(255, 210, 63, .5); text-align: left; }
 .quiz-tag { font-weight: 700; font-size: 13px; color: var(--sun); letter-spacing: 1px; }
@@ -434,60 +360,16 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 .buddy.locked .b-body { filter: brightness(0) invert(.25); }
 .buddy.locked .b-face { opacity: 0; }
 
-/* ───────────── Med Squad ───────────── */
-.tabs { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; scrollbar-width: none; }
-.tab {
-  padding: 9px 16px; border-radius: 14px; font-weight: 600; font-size: 15px; white-space: nowrap;
-  background: rgba(255, 255, 255, .08); border: 1.5px solid rgba(255, 255, 255, .12); color: var(--dim);
-}
-.tab.on { background: var(--teal); color: var(--navy); border-color: var(--teal); box-shadow: 0 4px 0 var(--teal-d); }
-.squad-grid { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; padding: 2px 2px 20px; }
-.sq-card {
-  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 16px 8px 12px; border-radius: 24px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 28%, #262c80), #1d2268);
-  border: 2px solid color-mix(in srgb, var(--c1) 55%, transparent); box-shadow: 0 6px 0 rgba(0, 0, 0, .3);
-  animation: popIn .45s cubic-bezier(.2, 1.4, .4, 1) both;
-}
-.sq-card:active { transform: scale(.96); }
-.sq-card .buddy { margin-bottom: 6px; }
-.sq-card b { font-size: 16px; font-weight: 600; text-align: center; line-height: 1.15; }
-.sq-card small { color: var(--sun); font-size: 12.5px; font-weight: 500; text-align: center; }
-.sq-card.locked { background: rgba(255, 255, 255, .04); border: 2px dashed rgba(255, 255, 255, .15); }
-.sq-card.locked small { color: var(--mute); }
-.sq-card.shake { animation: shakeX .35s 2; }
-.mastery { margin-top: 4px; }
-.mastery i { font-style: normal; font-size: 13px; color: rgba(255, 255, 255, .18); }
-.mastery i.on { color: var(--sun); }
-
-.med-ov { align-items: flex-end; padding-bottom: 0; }
-.med-card {
-  position: relative; width: 100%; max-width: 440px; max-height: 92%; overflow-y: auto; scrollbar-width: none;
-  padding: 18px 18px calc(var(--sb) + 24px); border-radius: 32px 32px 0 0; text-align: center;
-  background:
-    radial-gradient(120% 40% at 50% 0%, color-mix(in srgb, var(--c1) 45%, transparent), transparent 70%),
-    linear-gradient(180deg, #2a3190, #1a1f60);
-  border-top: 2px solid rgba(255, 255, 255, .2);
-}
-.overlay.open .med-card { animation: sheetUp .45s cubic-bezier(.2, 1.1, .3, 1) both; }
-.mc-hero { padding: 26px 0 6px; }
-.med-card h2 { font-size: 34px; font-weight: 700; line-height: 1.05; margin-top: 6px; }
-.med-card .nick { background: var(--c1); }
-.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 10px 0; }
-.chips span { padding: 4px 10px; border-radius: 10px; background: rgba(255, 255, 255, .1); font-size: 13px; font-weight: 500; }
-.med-card .speech { font-size: 16px; text-align: center; }
+/* ───────────── Med Squad cards (medExtras.ts) ───────────── */
 .mc-sec { margin-top: 12px; padding: 12px 14px; border-radius: 18px; background: rgba(255, 255, 255, .07); text-align: left; }
 .mc-sec h4 { font-size: 14.5px; color: var(--sun); font-weight: 600; }
 .mc-sec p, .mc-sec ul { font-size: 15.5px; line-height: 1.4; margin-top: 4px; }
 .mc-sec ul { margin-left: 18px; }
 .mc-sec li { margin-top: 3px; }
-.mc-sec.hook { background: linear-gradient(120deg, rgba(143, 123, 255, .3), rgba(255, 93, 143, .18)); border: 1.5px solid rgba(143, 123, 255, .5); }
-.mc-mastery { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; color: var(--dim); font-weight: 500; }
-.mc-mastery .mastery i { font-size: 20px; }
 
 /* ───────────── Results ───────────── */
 .results .res-title { text-align: center; }
 .results.lose .res-title b { color: #ff9a3d; }
-.results .stage-space { min-height: 150px; }
 .res-stars { display: flex; justify-content: center; gap: 6px; margin-top: -48px; }
 .res-stars .st {
   font-size: 54px; line-height: 1; color: var(--sun); -webkit-text-stroke: 3px var(--navy); paint-order: stroke fill;
@@ -596,9 +478,6 @@ input { font: inherit; user-select: text; -webkit-user-select: text; }
 @keyframes confetti { to { transform: translate(var(--dx), 110vh) rotate(var(--rot)); } }
 
 @media (max-height: 700px) {
-  .logo .l2 { font-size: 46px; }
-  .logo .l1 { font-size: 24px; }
-  .tagline { margin-bottom: 8px; }
   .btn.big { padding: 15px 20px; font-size: 21px; }
   .rules li { padding: 7px 12px; font-size: 14.5px; }
 }

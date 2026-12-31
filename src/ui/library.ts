@@ -1,184 +1,52 @@
+// One medication: its class and category from the handbook, then the official label, the Canadian
+// products and the interactions. Also the live lookup and the two-drug checker.
 import { go } from './router';
 import { openFlag, flagButtonHTML } from './flag';
 import { el, $, actions } from './dom';
 import { esc } from './html';
-import { UNIT_LABEL } from '../data/departments';
-import { setScene } from '../engine/gfx';
-import { sfx, buzz } from '../core/fx';
-import { MEDS } from '../data/meds';
-import { medDetail } from './screens';
+import { icon } from './icons';
+import { applySources, factsHTML, link, loadBook, proofHTML, sourcesButton, tile, toggleSources, topBar, visited, wait } from './book';
+import { buddyHTML } from './buddy';
+import { medExtrasHTML } from './medExtras';
+import { quizHTML, answerQuiz } from './quiz';
+import { aboutPage } from './novaFab';
 import { askNova } from './tutor';
 import { openGuide, guideButtonHTML } from './guide';
-import {
-  loadIndex, loadDrug, loadCatalog,
-  type DrugData, type IndexDrug, type CatDrug, type Catalog, type LibIndex,
-} from '../library/data';
-import { searchIndex, searchCatalog, norm } from '../library/search';
+import { address, open, replace } from './nav';
+import { SYSTEM } from '../data/handbook/systems';
+import { UNIT_LABEL } from '../data/departments';
+import { MEDS, type Med } from '../data/meds';
+import { setScene } from '../engine/gfx';
+import { sfx, buzz, feedback } from '../core/fx';
+import { loadIndex, loadDrug, type DrugData, type IndexDrug } from '../library/data';
+import { searchIndex, norm } from '../library/search';
 import { liveLookup, type LiveStep } from '../library/live';
 import { checkPair, LEVEL_INFO, LEVEL_ORDER, type Side } from '../library/interactions';
 
 type Back = () => void;
+type Book = Awaited<ReturnType<typeof loadBook>>;
 
-
-const UNIT_ORDER = ['icu', 'ccu', 'hd', 'er', 'mh', 'ms', 'ob', 'onc'];
-
-/** A stable pair of colours per drug, so every drug has its own "pill". */
-function hue(id: string) {
-  let h = 0;
-  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return h;
-}
-const pillStyle = (id: string) => { const h = hue(id); return `--h1:hsl(${h} 85% 66%);--h2:hsl(${(h + 40) % 360} 80% 52%)`; };
-
+/** The Med Squad card of a drug, if it has one. */
 const buddyFor = (libId: string) => MEDS.find((m) => (m.lib || m.id) === libId);
-
-const skeleton = (n: number) => Array.from({ length: n }, (_, i) => `<div class="lib-card skel" style="--i:${i}"><i></i><span><b></b><small></small></span></div>`).join('');
-
-// ─────────────────────── LIBRARY ───────────────────────
-export function library(back: Back, opts: { q?: string; f?: string } = {}) {
-  go((root) => {
-    setScene(null);
-    const view = el(`
-    <section class="screen library">
-      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Drug Library</h2><span class="count-pill" data-count>…</span></header>
-      <label class="search">
-        <span class="s-ic">🔍</span>
-        <input type="search" enterkeyhint="search" placeholder="Search a drug, brand or class" value="${esc(opts.q || '')}" autocomplete="off" autocapitalize="off" spellcheck="false" />
-        <button class="s-x" data-a="clear" aria-label="Clear">✕</button>
-      </label>
-      <div class="chips-row scroll-x" data-filters></div>
-      <button class="tool-btn" data-a="checker"><span class="clash-ic"><i>💊</i><i>💊</i></span><span><b>Interaction checker</b><small>Any two drugs, checked against official labels</small></span><em>›</em></button>
-      <div class="lib-list scroll" data-list>${skeleton(8)}</div>
-    </section>`);
-    root.appendChild(view);
-    const input = $<HTMLInputElement>(view, 'input');
-    const list = $(view, '[data-list]');
-    let idx: LibIndex | null = null;
-    let cat: Catalog | null = null;
-    let skip = new Set<string>();
-    let richId = new Map<string, string>();
-    let filter = opts.f || 'all';
-
-    const filtersHTML = (meta: LibIndex['meta']) => [
-      ['all', 'All'], ['ca', '🍁 All Canada'], ['ha', '⚠️ High-alert'], ['boxed', '⬛ Boxed warning'],
-      ...UNIT_ORDER.filter((u) => meta.units[u]).map((u) => [u, UNIT_LABEL[u]]),
-    ].map(([k, l]) => `<button class="chip${k === filter ? ' on' : ''}" data-a="filter" data-k="${k}">${l}</button>`).join('');
-
-    const card = (d: IndexDrug, i: number) => {
-      const brand = d.brandsCA.find((b) => !norm(b).startsWith(norm(d.name).split(' ')[0])) || d.brandsUS[0] || '';
-      return `<button class="lib-card" data-a="drug" data-id="${d.id}" style="--i:${Math.min(i, 14)};${pillStyle(d.id)}">
-        <i class="pill"></i>
-        <span class="lc-txt"><b>${esc(d.name)}</b><small>${esc(d.epc[0] || d.atc || '')}${brand ? ` · ${esc(brand)}` : ''}</small>
-          <span class="lc-tags">${d.ha ? '<em class="t-ha">High-alert</em>' : ''}${d.boxed ? '<em class="t-bx">Boxed</em>' : ''}${d.nIx ? `<em class="t-ix">${d.nIx} interactions</em>` : ''}${buddyFor(d.id) ? '<em class="t-bd">Buddy</em>' : ''}</span></span>
-        <em class="lc-go">›</em>
-      </button>`;
-    };
-
-    const titleBrand = (b: string) => b.toLowerCase().replace(/(^|[\s\-/])([a-z])/g, (_m, a, c) => a + c.toUpperCase());
-    const catCard = (d: CatDrug, i: number) => {
-      const key = norm(d.n);
-      const brand = d.b.find((b) => !norm(b).startsWith(key.split(' ')[0])) || '';
-      const ctrl = d.s.find((s) => /Narcotic|Controlled|Targeted/.test(s));
-      return `<button class="lib-card cat" data-a="cat" data-n="${esc(d.n)}" style="--i:${Math.min(i, 14)};${pillStyle(key)}">
-        <i class="pill"></i>
-        <span class="lc-txt"><b>${esc(d.n)}</b><small>${esc(d.a?.[1] || d.r.join(', '))}${brand ? ` · ${esc(titleBrand(brand))}` : ''}</small>
-          <span class="lc-tags">${ctrl ? `<em class="t-ha">${esc(ctrl)}</em>` : ''}${d.s.includes('OTC') && d.s.length === 1 ? '<em class="t-otc">OTC</em>' : ''}<em class="t-ca">${d.c} Canadian product${d.c === 1 ? '' : 's'}</em></span></span>
-        <em class="lc-go">${skip.has(key) ? '›' : '🌐'}</em>
-      </button>`;
-    };
-    const catHead = (n: number) => `<h4 class="lib-sec"><span>🍁 More Canadian medications</span><small>${n} · details load live from official sources</small></h4>`;
-
-    const liveCard = (q: string, strong: boolean) => `<button class="live-card${strong ? ' strong' : ''}" data-a="live">
-      <span class="globe">🌐</span>
-      <span><b>Search official sources for “${esc(q)}”</b><small>RxNorm · FDA label · Health Canada · MedlinePlus</small></span><em>›</em></button>`;
-
-    const render = () => {
-      if (!idx) return;
-      const q = input.value.trim();
-      if (filter === 'ca') {
-        if (!cat) { list.innerHTML = skeleton(8); return; }
-        const all = q ? searchCatalog(cat.drugs, q, new Set()) : [...cat.drugs].sort((a, b) => a.n.localeCompare(b.n));
-        $(view, '[data-count]').textContent = String(all.length);
-        list.innerHTML = (all.length ? `<h4 class="lib-sec"><span>🍁 Every medication marketed in Canada</span><small>${cat.meta.count.toLocaleString()} ingredient sets · ${cat.meta.products.toLocaleString()} products</small></h4>` : '')
-          + all.slice(0, 150).map(catCard).join('')
-          + (all.length > 150 ? `<p class="lib-foot">Showing 150 of ${all.length.toLocaleString()}. Type to narrow it down.</p>` : '')
-          + (q && !all.length ? `<div class="empty"><b>Not marketed in Canada under that name</b><small>Try the live search across official sources.</small></div>${liveCard(q, true)}` : q ? liveCard(q, false) : '')
-          + `<p class="lib-foot">${esc(cat.meta.source)}</p>`;
-        list.scrollTop = 0;
-        return;
-      }
-      let rows = searchIndex(idx.drugs, q);
-      if (filter === 'ha') rows = rows.filter((d) => d.ha);
-      else if (filter === 'boxed') rows = rows.filter((d) => d.boxed);
-      else if (filter !== 'all') rows = rows.filter((d) => d.units.includes(filter));
-      $(view, '[data-count]').textContent = String(rows.length);
-      const more = q && cat && filter === 'all' ? searchCatalog(cat.drugs, q, skip) : [];
-      const head = q && rows.length === 0 && more.length === 0 ? `<div class="empty"><b>Not in the library yet</b><small>Search the official databases live. Results open right here.</small></div>${liveCard(q, true)}` : '';
-      if (more.length) $(view, '[data-count]').textContent = String(rows.length + more.length);
-      list.innerHTML = head + (rows.length && more.length ? `<h4 class="lib-sec"><span>📘 In-depth guides</span><small>${rows.length}</small></h4>` : '')
-        + rows.slice(0, 120).map(card).join('')
-        + (more.length ? catHead(more.length) + more.slice(0, 60).map((d, i) => catCard(d, i + rows.length)).join('') : '')
-        + (q && (rows.length || more.length) ? liveCard(q, false) : '')
-        + (!q ? `<p class="lib-foot">${esc(idx.meta.count)} in-depth guides${cat ? ` + ${cat.meta.count.toLocaleString()} Canadian medications (search them, or tap 🍁 All Canada)` : ''} · built ${esc(idx.meta.built)}<br>Sources: FDA labels (openFDA), Health Canada DPD, ISMP Canada.</p>` : '');
-      list.scrollTop = 0;
-    };
-
-    loadIndex().then((i) => {
-      idx = i;
-      skip = new Set(i.drugs.map((d) => norm(d.name)));
-      richId = new Map(i.drugs.map((d) => [norm(d.name), d.id]));
-      $(view, '[data-filters]').innerHTML = filtersHTML(i.meta);
-      render();
-      loadCatalog().then((c) => { cat = c; render(); }).catch(() => {});
-    }).catch(() => { list.innerHTML = `<div class="empty"><b>Couldn't load the library</b><small>Check your connection and try again.</small></div>`; });
-
-    let t = 0;
-    input.addEventListener('input', () => { clearTimeout(t); t = window.setTimeout(render, 90); });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        input.blur();
-        const q = input.value.trim();
-        if (q && idx && !searchIndex(idx.drugs, q).length && !(cat && searchCatalog(cat.drugs, q, skip).length)) live(q, self);
-      }
-    });
-    const self = () => library(back, { q: input.value, f: filter });
-
-    actions(view, {
-      back,
-      clear: () => { input.value = ''; render(); input.focus(); },
-      filter: (b) => {
-        filter = b.dataset.k!;
-        view.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === b));
-        render();
-      },
-      drug: (b) => drug(b.dataset.id!, self),
-      live: () => live(input.value.trim(), self),
-      cat: (b) => { const id = richId.get(norm(b.dataset.n!)); if (id) drug(id, self); else live(b.dataset.n!, self); },
-      checker: () => checker(self),
-    });
-    if (!opts.q) setTimeout(() => input.focus({ preventScroll: true }), 350);
-  });
-}
 
 // ─────────────────────── DRUG PAGE ───────────────────────
 export function drug(id: string, back: Back) {
   go((root) => {
     setScene(null);
-    const view = el(`<section class="screen drugpage"><header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Drug</h2><span></span></header>
-      <div class="dp-body scroll">${heroSkeleton()}</div></section>`);
+    const view = el(`<section class="screen hub calm hb-page drugpage">${topBar('', sourcesButton())}<div class="dp-body scroll" data-scroll>${wait()}</div></section>`);
     root.appendChild(view);
     actions(view, { back });
-    Promise.all([loadDrug(id), loadIndex().catch(() => null)]).then(([d, idx]) => {
+    Promise.all([loadDrug(id).catch(() => null), loadIndex().catch(() => null), loadBook().catch(() => null)]).then(([d, idx, b]) => {
+      const card = buddyFor(id);
+      if (!d && !card) { $(view, '.dp-body').innerHTML = '<div class="empty"><b>Couldn\'t open this medication</b><small>Check your connection, or search for it by name.</small></div>'; return; }
       const names = new Map((idx?.drugs || []).map((x) => [x.id, x.name]));
-      d.interactions.forEach((i) => { i.withName ??= names.get(i.with); });
-      renderDrug(view, d, back);
-    }).catch(() => {
-      $(view, '.dp-body').innerHTML = `<div class="empty"><b>Couldn't open this drug</b><small>Check your connection.</small></div>`;
+      d?.interactions.forEach((i) => { i.withName ??= names.get(i.with); });
+      // A card that the admin added can be about a drug the library doesn't have: the card is the page.
+      if (d) renderDrug(view, d, b); else renderCard(view, card!);
     });
+    return () => aboutPage(null);
   });
 }
-
-const heroSkeleton = () => `<div class="dp-hero skel"><i class="pill big"></i><b></b><small></small></div><div class="skel-lines">${'<i></i>'.repeat(6)}</div>`;
 
 function para(text: string) {
   // Labels run section numbers together. Break before "2.1 Title", bullets and new sentences that start lists.
@@ -206,40 +74,77 @@ function excerptOf(text: string, n = 420) {
   return (end > n * 0.5 ? cut.slice(0, end + 1) : cut) + ' …';
 }
 
-function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
-  const boxed = section(d, 'boxed_warning');
-  const buddy = d.live ? null : buddyFor(d.id);
-  const classes = [...new Set([...d.classes.epc, ...d.classes.atc])].slice(0, 4);
-  const ixCount = d.interactions.length;
-  $(view, '.subbar h2').innerHTML = d.live ? '<span class="live-badge">LIVE</span> Official sources' : 'Drug Library';
+/** The page of a card without a library drug behind it. */
+function renderCard(view: HTMLElement, m: Med) {
+  document.title = `${m.name} · MyCoolNurse`;
+  const nova = { title: m.name, drug: m.name.toLowerCase(), urls: (m.sources || []).map((s) => s.url).slice(0, 3), suggestions: questionsFor(m.name) };
+  aboutPage(nova);
+  $(view, '.subbar h2').innerHTML = `<a class="hb-crumb" ${link('meds')}>${icon('pill')}Medications</a>`;
+  $(view, '.dp-body').innerHTML = `<div class="hb-head dp">${buddyHTML(m, 's')}<div><h1>${esc(m.name)}</h1><p class="hb-aka">${esc(m.brand)} · ${esc(m.cls)}</p></div></div>${cardHTML(m)}${rememberHTML(m)}
+    <div class="dp-ask"><button data-a="nova"><span class="nova-orb sm"><i></i><i></i><i></i></span>Ask Nova about ${esc(m.name)}</button></div><div class="dp-flag">${flagButtonHTML('Something wrong on this page?')}</div>`;
+  actions(view, { nova: () => askNova(nova), quiz: quizAnswer, flag: () => openFlag(view, { kind: 'drug', ref: m.id, title: `Medication card: ${m.name}` }) }, ['quiz']);
+}
 
-  const tabs: [string, string][] = [['ov', 'Overview'], ['label', 'Label'], ['ca', '🍁 Canada'], ['ix', `Interactions${ixCount ? ` · ${ixCount}` : ''}`], ['src', 'Sources']];
+const questionsFor = (name: string) => [`What should I check before giving ${name}?`, 'What are the serious side effects?', `How do I explain ${name} to a patient?`];
+const quizAnswer = (t: HTMLElement) => { const ok = answerQuiz(t); if (ok !== null) feedback(ok); };
+
+/** What the Med Squad card says about this one drug. */
+const cardHTML = (m: Med) => `<section class="hb-part p-care"><h2>${icon('hand')}At the bedside</h2><p>${esc(m.power)}</p>
+  <ul class="facts-l">${m.watch.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>${m.sidekick ? `<p class="dp-side"><b>Antidote or rescue</b>${esc(m.sidekick)}</p>` : ''}</section>`;
+const rememberHTML = (m: Med) => `<section class="hb-part p-try"><h2>${icon('bulb')}Remember it</h2><div class="dp-hook">${buddyHTML(m, 's')}<div><b>${esc(m.nick)}</b><p>${esc(m.hook)}</p></div></div>${quizHTML(m, 'Quick check', 'mini')}${medExtrasHTML(m)}</section>`;
+
+/** The drug's class and the diseases it is used for: the handbook's part of the page. */
+function handbookHTML(b: Book, id: string) {
+  const k = b.CLASS_OF[id];
+  if (!k) return '';
+  const uses = b.usesOf(id);
+  const proof = (f: Parameters<typeof b.labelOf>[1]) => `fda:${b.labelOf(k, f)}`;
+  return `<section class="hb-part p-meds"><h2>${icon('pill')}${esc(k.name)}</h2>${k.hint ? `<small class="hint">${esc(k.hint)}</small>` : ''}
+      ${k.what ? `<p>${esc(k.what[0])}${proofHTML(b, k.what[1], proof(k.what))}</p>` : ''}${k.note ? `<p class="hb-note">${esc(k.note)}</p>` : ''}
+      ${k.check.length ? `<h3>Check</h3>${factsHTML(b, k.check, proof)}` : ''}
+      ${k.drugs.length > 1 ? `<a class="hb-more" ${link(`meds/${k.cat}/${k.id}`)}>Others in this class${icon('right')}</a>` : ''}</section>
+    ${uses.length ? `<section class="hb-part p-about"><h2>${icon('book')}Used for</h2><div class="hb-rows">${uses.map(({ c, why }) => `<a class="hb-row" ${link(`disease/${c.id}`)}>${tile(SYSTEM[c.sys].icon, SYSTEM[c.sys].color)}<span><b>${esc(c.name)}</b><small>${esc(why[0])}</small></span>${icon('right')}</a>`).join('')}</div></section>` : ''}`;
+}
+
+function renderDrug(view: HTMLElement, d: DrugData, b: Book | null) {
+  const boxed = section(d, 'boxed_warning');
+  const card = d.live ? undefined : buddyFor(d.id);
+  const cat = b?.MED_CAT[b.CLASS_OF[d.id]?.cat];
+  // "TEVA-Furosemide" says nothing new: only brand names of their own.
+  const own = norm(d.name).split(' ')[0];
+  const brands = [...new Set([...(d.canada?.brands || []), ...(d.us?.brands || [])])].filter((x) => !norm(x).includes(own)).slice(0, 3);
+  const nova = { title: d.name, drug: d.us?.generic || d.name, suggestions: questionsFor(d.name) };
+  document.title = `${d.name} · MyCoolNurse`;
+  aboutPage(nova);
+  if (!d.live) visited({ path: `drug/${d.id}`, name: d.name, color: cat?.color || '#b4bcf0' });
+  view.style.setProperty('--sys', cat?.color || '#4cc9ff');
+  $(view, '.subbar h2').innerHTML = d.live ? '<span class="live-badge">LIVE</span> Official sources'
+    : cat ? `<a class="hb-crumb" ${link(`meds/${cat.id}`)}>${icon(cat.icon)}${esc(cat.name)}</a>` : `<a class="hb-crumb" ${link('meds')}>${icon('pill')}Medications</a>`;
+
+  const tabs: [string, string][] = [['ov', 'Overview'], ['label', 'Label'], ['ca', 'Canada'], ['ix', 'Interactions'], ['src', 'Sources']];
   const body = $(view, '.dp-body');
   body.innerHTML = `
-    <div class="dp-hero" style="${pillStyle(d.id)}">
-      <div class="pill-orbit"><i class="pill big"></i><s></s><s></s><s></s></div>
-      <h1>${esc(d.name)}</h1>
-      ${classes.length ? `<div class="dp-cls">${classes.map((c) => `<span>${esc(c)}</span>`).join('')}</div>` : ''}
-      <div class="dp-badges">
-        ${d.highAlert ? `<em class="b-ha">⚠️ ISMP high-alert</em>` : ''}
-        ${boxed ? '<em class="b-bx">⬛ Boxed warning</em>' : ''}
-        ${d.canada ? `<em class="b-ca">🍁 ${d.canada.products} Canadian ${d.live ? 'listing' : 'product'}${d.canada.products === 1 ? '' : 's'}</em>` : '<em class="b-no">Not marketed in Canada (DPD)</em>'}
-        ${d.units.map((u) => `<em class="b-u">${UNIT_LABEL[u] || u}</em>`).join('')}
-      </div>
-      ${d.suggestion ? `<p class="dp-sugg">Did you mean <button data-a="sugg" data-q="${esc(d.suggestion)}">${esc(d.suggestion)}</button>?</p>` : ''}
-      ${d.us ? guideButtonHTML('See how it works and how to give it', 'Mechanism, preparation, rates, monitoring: illustrated') : ''}
-      ${d.us || d.canada ? `<button class="nova-link" data-a="nova"><span class="nova-orb sm"><i></i><i></i><i></i></span><span>Ask <b>Nova</b> about ${esc(d.name)}</span><i>›</i></button>` : ''}
-      ${buddy ? `<button class="buddy-link" data-a="buddy" data-id="${buddy.id}" style="--c1:${buddy.c1}"><span>${buddy.acc}</span><span>Meet <b>${esc(buddy.nick)}</b>, its Med Buddy</span><i>›</i></button>` : ''}
+    <div class="hb-head dp">
+      ${card ? buddyHTML(card, 's') : cat ? tile(cat.icon, cat.color) : `<span class="hb-ic">${icon('pill')}</span>`}
+      <div><h1>${esc(d.name)}</h1>${brands.length ? `<p class="hb-aka">${esc(brands.join(', '))}</p>` : ''}</div>
     </div>
+    <div class="dp-badges">
+      ${d.highAlert ? '<em class="b-ha">High-alert</em>' : ''}
+      ${boxed ? '<em class="b-bx">Boxed warning</em>' : ''}
+      ${d.canada ? `<em class="b-ca">${d.canada.products} Canadian ${d.live ? 'listing' : 'product'}${d.canada.products === 1 ? '' : 's'}</em>` : '<em class="b-no">Not marketed in Canada</em>'}
+      ${d.units.map((u) => `<em class="b-u">${UNIT_LABEL[u] || u}</em>`).join('')}
+    </div>
+    ${d.suggestion ? `<p class="dp-sugg">Did you mean <button data-a="sugg" data-q="${esc(d.suggestion)}">${esc(d.suggestion)}</button>?</p>` : ''}
     <nav class="seg" role="tablist">${tabs.map(([k, l], i) => `<button class="seg-b${i ? '' : ' on'}" data-a="tab" data-k="${k}" role="tab">${l}</button>`).join('')}<i class="seg-ink"></i></nav>
     <div class="dp-panes">
-      <div class="pane on" data-p="ov">${overviewPane(d)}</div>
+      <div class="pane on" data-p="ov">${overviewPane(d, b, card)}</div>
       <div class="pane" data-p="label">${labelPane(d)}</div>
       <div class="pane" data-p="ca">${canadaPane(d)}</div>
       <div class="pane" data-p="ix">${ixPane(d)}</div>
       <div class="pane" data-p="src">${sourcesPane(d)}</div>
     </div>
     <div class="dp-flag">${flagButtonHTML('Something wrong on this page?')}</div>`;
+  applySources(view);
 
   // Tab ink that slides under the active tab.
   const ink = $(view, '.seg-ink');
@@ -276,8 +181,9 @@ function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
   actions(view, {
     flag: () => openFlag(view, { kind: 'drug', ref: d.id, title: `Drug page: ${d.name} (${view.querySelector<HTMLElement>('.seg-b.on')?.textContent?.trim() || 'Overview'} tab)` }),
     guide: () => openGuide({ kind: 'drug', drug: d.us?.generic || d.name }, d.name),
-    nova: () => askNova({ title: d.name, drug: d.us?.generic || d.name, suggestions: ['What is it used for?', 'What should I monitor?', 'What are the boxed warnings?'] }),
-    back,
+    nova: () => askNova(nova),
+    sources: () => toggleSources(view),
+    quiz: quizAnswer,
     tab: (b) => {
       // Keep the tab bar where it is, and start the new pane at its top.
       const seg = $(view, '.seg');
@@ -287,29 +193,36 @@ function renderDrug(view: HTMLElement, d: DrugData, back: Back) {
       place(b);
       b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
     },
-    buddy: (b) => medDetail(view, b.dataset.id!, { force: true }),
-    ixdrug: (b) => drug(b.dataset.id!, () => drug(d.id, back)),
-    check: () => checker(() => drug(d.id, back), { a: { name: d.name, id: d.live ? undefined : d.id } }),
-    sugg: (b) => live(b.dataset.q!, back),
-  });
+    ixdrug: (x) => open(`drug/${x.dataset.id}`),
+    check: () => open(`check/${d.live ? d.name : d.id}`),
+    sugg: (x) => replace(`live/${x.dataset.q}`),
+  }, ['quiz']);
 }
 
 const section = (d: DrugData, k: string) => d.us?.sections.find((s) => s.k === k);
 
-/** Overview tab: warnings first, then what it's for, plain language, and quick facts. */
-function overviewPane(d: DrugData) {
+/** Overview tab: warnings first, then what a nurse needs at the bedside, then the label in short. */
+function overviewPane(d: DrugData, b: Book | null, card?: Med) {
   const ind = section(d, 'indications_and_usage');
   const boxed = section(d, 'boxed_warning');
   const contra = section(d, 'contraindications');
   const forms = section(d, 'dosage_forms_and_strengths');
+  const more = (title: string, text: string, extra = '') => `<details class="acc-i"><summary>${title}<i></i></summary><div class="acc-b"><p>${esc(text)}</p>${extra}</div></details>`;
   return `
       ${d.note ? `<div class="callout info"><b>Note</b><p>${esc(d.note)}</p></div>` : ''}
-      ${boxed ? `<div class="callout boxed"><b>⬛ Boxed warning</b><p>${esc(excerptOf(boxed.text, 600))}</p></div>` : ''}
-      ${d.highAlert ? `<div class="callout ha"><b>⚠️ High-alert: ${esc(d.highAlert.category)}</b><p>${esc(d.highAlert.why)}</p><small>ISMP Canada, Canadian High-Alert Medication List (2024)</small></div>` : ''}
-      ${ind ? `<div class="block"><h4>🎯 What it's for</h4><p>${esc(excerptOf(ind.text, 700))}</p></div>` : ''}
-      ${d.medline ? `<div class="block"><h4>💬 In plain language</h4><p>${esc(excerptOf(d.medline.summary, 500))}</p><a href="${esc(d.medline.url)}" target="_blank" rel="noopener">MedlinePlus: ${esc(d.medline.title)} ↗</a></div>` : ''}
-      ${contra ? `<div class="block"><h4>⛔ Contraindications</h4><p>${esc(excerptOf(contra.text, 500))}</p></div>` : ''}
-      ${forms ? `<div class="block"><h4>💊 Forms & strengths (US label)</h4><p>${esc(excerptOf(forms.text, 360))}</p></div>` : ''}
+      ${boxed ? `<div class="callout boxed"><b>Boxed warning</b><p>${esc(excerptOf(boxed.text, 600))}</p></div>` : ''}
+      ${d.highAlert ? `<div class="callout ha"><b>High-alert: ${esc(d.highAlert.category)}</b><p>${esc(d.highAlert.why)}</p><small>ISMP Canada, Canadian High-Alert Medication List (2024)</small></div>` : ''}
+      ${b ? handbookHTML(b, d.id) : ''}
+      ${card ? cardHTML(card) : ''}
+      ${d.us || d.canada ? `<div class="dp-ask"><button data-a="nova"><span class="nova-orb sm"><i></i><i></i><i></i></span>Ask Nova about ${esc(d.name)}</button>${d.us ? guideButtonHTML('See how it works and how to give it', 'Illustrated, step by step') : ''}</div>` : ''}
+      ${card ? rememberHTML(card) : ''}
+      <h3 class="hb-h">From the label</h3>
+      <div class="acc">
+        ${ind ? more('What it is approved for', excerptOf(ind.text, 700)) : ''}
+        ${d.medline ? more('In plain language', excerptOf(d.medline.summary, 500), `<a class="ext" href="${esc(d.medline.url)}" target="_blank" rel="noopener">MedlinePlus: ${esc(d.medline.title)} ↗</a>`) : ''}
+        ${contra ? more('When not to give it', excerptOf(contra.text, 500)) : ''}
+        ${forms ? more('Forms and strengths (US label)', excerptOf(forms.text, 360)) : ''}
+      </div>
       <div class="facts">
         ${d.us?.brands.length ? `<div><small>US brands</small><b>${esc(d.us.brands.slice(0, 4).join(', '))}</b></div>` : ''}
         ${d.canada?.brands.length ? `<div><small>Canadian products</small><b>${esc(d.canada.brands.slice(0, 4).join(', '))}</b></div>` : ''}
@@ -356,13 +269,13 @@ function canadaPane(d: DrugData) {
 function ixPane(d: DrugData) {
   const rows = [...d.interactions].sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
   const legend = `<div class="ix-legend">${LEVEL_ORDER.map((l) => `<span style="--c:${LEVEL_INFO[l].color}">${LEVEL_INFO[l].icon} ${LEVEL_INFO[l].label}</span>`).join('')}</div>`;
-  const checkBtn = `<button class="btn teal wide check-btn" data-a="check">⚔️ Check against another drug</button>`;
+  const checkBtn = `<button class="btn teal wide check-btn" data-a="check">Check against another drug</button>`;
   if (!rows.length) {
     const ixs = d.us?.sections.find((s) => s.k === 'drug_interactions');
     return checkBtn + (ixs ? `<div class="block"><h4>Drug interactions (label)</h4>${para(ixs.text)}</div>` : '<div class="empty"><b>No interactions listed here</b><small>Use the checker. It reads the official labels live.</small></div>');
   }
   return `${checkBtn}
-    <p class="pane-lead">Pairs found inside this drug's FDA label, matched against the ${d.live ? '' : 'other '}medications in this library. The severity tag comes from the label's own wording.</p>
+    <p class="pane-lead">${rows.length} pairs found inside this drug's FDA label, matched against the ${d.live ? '' : 'other '}medications in this library. The severity tag comes from the label's own wording.</p>
     ${legend}
     <div class="ix-list">${rows.map((r, i) => `<div class="ix" style="--i:${Math.min(i, 12)};--c:${LEVEL_INFO[r.level].color}">
       <div class="ix-h"><span class="ix-lv">${LEVEL_INFO[r.level].icon}</span>
@@ -377,7 +290,7 @@ const titleOf = (id: string) => id.replace(/-/g, ' ').replace(/\b([a-z])/g, (m) 
 
 // ─────────────────────── LIVE SEARCH ───────────────────────
 export function live(term: string, back: Back) {
-  if (!term) return;
+  if (!term) return back();
   go((root) => {
     setScene(null);
     const steps: [LiveStep, string, string][] = [
@@ -387,9 +300,9 @@ export function live(term: string, back: Back) {
       ['medline', 'MedlinePlus', 'Plain-language summary (NLM)'],
     ];
     const view = el(`
-    <section class="screen drugpage">
-      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2><span class="live-badge">LIVE</span> Searching</h2><span></span></header>
-      <div class="dp-body scroll">
+    <section class="screen hub calm hb-page drugpage">
+      ${topBar('<span class="live-badge">LIVE</span> Searching', sourcesButton())}
+      <div class="dp-body scroll" data-scroll>
         <div class="radar"><i></i><i></i><i></i><b>🌐</b></div>
         <p class="live-q">Looking up <b>“${esc(term)}”</b> in official databases…</p>
         <ul class="live-steps">${steps.map(([k, n, s], i) => `<li data-s="${k}" style="--i:${i}"><span class="ls-dot"></span><div><b>${n}</b><small>${s}</small></div><em></em></li>`).join('')}</ul>
@@ -417,35 +330,43 @@ export function live(term: string, back: Back) {
           return;
         }
         sfx.star(); buzz(12);
-        renderDrug(view, d, back);
+        renderDrug(view, d, null);
       }, 450);
     }).catch(() => {
       if (alive) $(view, '.dp-body').innerHTML = `<div class="empty"><b>Live search failed</b><small>One of the official services didn't respond. Try again in a moment.</small></div>`;
     });
-    return () => { alive = false; };
+    return () => { alive = false; aboutPage(null); };
   });
 }
 
 // ─────────────────────── INTERACTION CHECKER ───────────────────────
-export function checker(back: Back, pre: { a?: Side; b?: Side } = {}) {
+/** `a` and `b`: Drug Library ids, or plain names. With both, the answer comes at once. */
+export function checker(back: Back, a = '', b = '') {
   go((root) => {
     setScene(null);
     const view = el(`
-    <section class="screen checker">
-      <header class="subbar"><button class="icon-btn" data-a="back" aria-label="Back">←</button><h2>Interaction checker</h2><span></span></header>
-      <p class="sub-lead">Pick two medications. I read both official FDA labels live and pull out every sentence where one mentions the other or its class.</p>
+    <section class="screen hub calm checker">
+      ${topBar('Check two drugs')}
+      <p class="sub-lead">Pick two medications. You get every sentence of their FDA labels where one mentions the other or its class.</p>
       <div class="vs">
-        <div class="slot" data-slot="a"><input placeholder="First drug" value="${esc(pre.a?.name || '')}" autocomplete="off" spellcheck="false" /><div class="sugg"></div></div>
-        <div class="vs-mid"><span>VS</span></div>
-        <div class="slot" data-slot="b"><input placeholder="Second drug" value="${esc(pre.b?.name || '')}" autocomplete="off" spellcheck="false" /><div class="sugg"></div></div>
+        <div class="slot" data-slot="a"><input placeholder="First drug" value="" autocomplete="off" spellcheck="false" /><div class="sugg"></div></div>
+        <div class="vs-mid"><span>+</span></div>
+        <div class="slot" data-slot="b"><input placeholder="Second drug" value="" autocomplete="off" spellcheck="false" /><div class="sugg"></div></div>
       </div>
-      <button class="btn big coral" data-a="go">⚔️ Check interaction</button>
-      <div class="ix-out scroll"></div>
+      <button class="btn big teal" data-a="go">Check</button>
+      <div class="ix-out scroll" data-scroll></div>
     </section>`);
     root.appendChild(view);
-    const sides: Record<'a' | 'b', Side | null> = { a: pre.a || null, b: pre.b || null };
+    const sides: Record<'a' | 'b', Side | null> = { a: null, b: null };
     let drugs: IndexDrug[] = [];
-    loadIndex().then((i) => { drugs = i.drugs; }).catch(() => {});
+    const ready = loadIndex().then((i) => { drugs = i.drugs; }).catch(() => {}).then(() => {
+      for (const [k, v] of [['a', a], ['b', b]] as const) {
+        if (!v || sides[k]) continue;
+        const d = drugs.find((x) => x.id === v);
+        sides[k] = d ? { name: d.name, id: d.id } : { name: v };
+        $<HTMLInputElement>(view, `[data-slot="${k}"] input`).value = sides[k]!.name;
+      }
+    });
 
     view.querySelectorAll<HTMLElement>('.slot').forEach((slot) => {
       const k = slot.dataset.slot as 'a' | 'b';
@@ -460,7 +381,10 @@ export function checker(back: Back, pre: { a?: Side; b?: Side } = {}) {
       input.addEventListener('blur', () => setTimeout(() => slot.classList.remove('open'), 180));
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { input.blur(); $(view, '[data-a="go"]').click(); } });
     });
-    if (pre.a && !pre.b) setTimeout(() => view.querySelector<HTMLInputElement>('[data-slot="b"] input')?.focus(), 400);
+    void ready.then(() => {
+      if (a && b) $(view, '[data-a="go"]').click();
+      else if (a) view.querySelector<HTMLInputElement>('[data-slot="b"] input')?.focus({ preventScroll: true });
+    });
 
     const out = $(view, '.ix-out');
     let busy = false;
@@ -481,10 +405,12 @@ export function checker(back: Back, pre: { a?: Side; b?: Side } = {}) {
         // Match typed names to library entries when possible.
         for (const s of [a, b]) if (!s.id) { const m = drugs.find((d) => norm(d.name) === norm(s.name)); if (m) s.id = m.id; }
         busy = true;
+        // The pair is part of the address, so coming back from a drug page shows the answer again.
+        address(`check/${a.id || a.name}/${b.id || b.name}`);
         out.innerHTML = `<div class="clash"><i class="cp l">${esc(a.name)}</i><i class="spark"></i><i class="cp r">${esc(b.name)}</i></div><p class="live-q">Reading both labels…</p>`;
         sfx.tap();
         try {
-          const [r] = await Promise.all([checkPair(a, b), new Promise((ok) => setTimeout(ok, 1100))]);
+          const [r] = await Promise.all([checkPair(a, b), new Promise((ok) => setTimeout(ok, 400))]);
           showResult(out, a, b, r);
           const top = r.findings[0]?.level;
           if (!top) sfx.star();
@@ -494,9 +420,8 @@ export function checker(back: Back, pre: { a?: Side; b?: Side } = {}) {
         }
         busy = false;
       },
-      open: (b) => drug(b.dataset.id!, () => checker(back, { a: sides.a || undefined, b: sides.b || undefined })),
+      open: (x) => open(`drug/${x.dataset.id}`),
     }, ['pick']);
-    if (pre.a && pre.b) setTimeout(() => $(view, '[data-a="go"]').click(), 300);
   });
 }
 

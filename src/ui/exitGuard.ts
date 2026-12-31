@@ -2,6 +2,29 @@
 // browser's back button all ask first, while there is something to lose.
 import { el, actions } from './dom';
 
+// How the guard shares the browser's history with the app's own pages (nav.ts).
+let active = 0;
+let ownPop = false;
+let afterPop: (() => void) | undefined;
+/** Whether a case is guarding its exit now: the back gesture is its business, not the page history's. */
+export const guarded = () => active > 0;
+/** Goes one entry back without that counting as the nurse pressing back, then runs `then`. */
+export function popQuietly(then?: () => void) {
+  if (then) afterPop = then;
+  if (ownPop) return; // already on its way
+  ownPop = true;
+  history.back();
+}
+/** Whether the "back" that just happened was popQuietly. nav.ts asks once per popstate event. */
+export function wasQuietPop() {
+  if (!ownPop) return false;
+  ownPop = false;
+  const f = afterPop;
+  afterPop = undefined;
+  f?.();
+  return true;
+}
+
 export interface ExitGuard {
   /** The ← button: asks, then leaves. Leaves at once when there's nothing to lose. */
   ask(): void;
@@ -16,6 +39,8 @@ export interface ExitGuard {
 export function guardExit(host: HTMLElement, o: { hasProgress: () => boolean; onExit: () => void; what: string; lose: string }): ExitGuard {
   let open: HTMLElement | null = null;
   let left = false;
+  let disposed = false;
+  active++;
   // An extra history entry: the back gesture pops it, and we ask instead of leaving the app.
   const marker = { mcnGuard: Math.random() };
   history.pushState(marker, '');
@@ -66,13 +91,16 @@ export function guardExit(host: HTMLElement, o: { hasProgress: () => boolean; on
   return {
     ask,
     dispose() {
+      if (disposed) return;
+      disposed = true;
+      active--;
       left = true;
       close();
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('beforeunload', onUnload);
       window.removeEventListener('keydown', onKey);
       // Take our history entry back off, so the next back press does what it normally would.
-      if (pushed && history.state?.mcnGuard === marker.mcnGuard) history.back();
+      if (pushed && history.state?.mcnGuard === marker.mcnGuard) popQuietly();
     },
   };
 }
