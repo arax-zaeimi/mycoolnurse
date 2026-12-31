@@ -6,20 +6,37 @@ const HA = (path: string, title: string): Source => ({ title, by: 'Open RN Healt
 const MH = (path: string, title: string): Source => ({ title, by: 'Open RN Nursing: Mental Health and Community Concepts (CC BY 4.0)', url: `https://wtcs.pressbooks.pub/nursingmhcc/chapter/${path}/` });
 const ML = (path: string, title: string): Source => ({ title, by: 'MedlinePlus, U.S. National Library of Medicine', url: `https://medlineplus.gov/${path}` });
 const NHLBI = (path: string, title: string): Source => ({ title, by: 'NHLBI, U.S. National Heart, Lung, and Blood Institute', url: `https://www.nhlbi.nih.gov/health/${path}` });
+const HSF = (path: string, title: string): Source => ({ title, by: 'Heart & Stroke Foundation of Canada', url: `https://www.heartandstroke.ca/heart-disease/${path}` });
 const NIMH = (path: string, title: string): Source => ({ title, by: 'NIMH, U.S. National Institute of Mental Health', url: `https://www.nimh.nih.gov/health/publications/${path}` });
 
 export const SOURCES: Record<string, Source> = {
   hf: HA('5-8-heart-failure', 'Heart Failure'),
-  hfca: { title: 'Heart failure', by: 'Heart & Stroke Foundation of Canada', url: 'https://www.heartandstroke.ca/heart-disease/conditions/heart-failure' },
+  hfca: HSF('conditions/heart-failure', 'Heart failure'),
   hfml: ML('ency/patientinstructions/000114.htm', 'Heart failure: discharge'),
+  hfnh: NHLBI('heart-failure', 'What Is Heart Failure?'),
   htn: HA('5-5-hypertension', 'Hypertension'),
+  htnca: HSF('risk-and-prevention/condition-risk-factors/high-blood-pressure', 'High blood pressure'),
+  htnsym: NHLBI('high-blood-pressure/symptoms', 'High Blood Pressure: Symptoms'),
   cad: HA('5-7-coronary-artery-disease', 'Coronary Artery Disease'),
+  mica: HSF('conditions/heart-attack', 'Heart attack'),
+  angca: HSF('conditions/angina', 'Angina'),
+  midx: NHLBI('heart-attack/diagnosis', 'Heart Attack: Diagnosis'),
+  mitx: NHLBI('heart-attack/treatment', 'Heart Attack: Treatment'),
   pad: HA('5-9-peripheral-arterial-disease', 'Peripheral Arterial Disease'),
+  padsx: NHLBI('peripheral-artery-disease/symptoms', 'Peripheral Artery Disease: Symptoms'),
+  limb: ML('ency/article/001102.htm', 'Arterial embolism'),
   dvt: HA('5-11-deep-vein-thrombosis-2', 'Deep Vein Thrombosis'),
+  peml: ML('ency/article/000132.htm', 'Pulmonary embolus'),
+  vtetx: NHLBI('venous-thromboembolism/treatment', 'Venous Thromboembolism: Treatment'),
+  dvtca: { title: 'Deep Vein Thrombosis: Diagnosis (2025)', by: 'Thrombosis Canada', url: 'https://thrombosiscanada.ca/clinical_guides/pdfs/DEEPVEINTHROMBOSISDIAGNOSIS_60.pdf' },
   ie: HA('5-13-infective-endocarditis', 'Infective Endocarditis'),
+  whobc: { title: 'Collection of blood for cultures (2026)', by: 'World Health Organization', url: 'https://cdn.who.int/media/docs/default-source/antimicrobial-resistance/hq-amr/toolkit-of-standard-operating-procedures-for-bacteriology--mycology-and-antimicrobial-susceptibility-testing/final-sops/g02---collection-of-blood-for-cultures.pdf' },
+  whosepsis: { title: 'Guidelines on the clinical management of sepsis', by: 'World Health Organization', url: 'https://iris.who.int/server/api/core/bitstreams/c17e7392-f326-4057-956b-34eed2e749a7/content' },
   af: NHLBI('atrial-fibrillation', 'What Is Atrial Fibrillation?'),
   afsym: NHLBI('atrial-fibrillation/symptoms', 'Atrial Fibrillation: Symptoms'),
   aftx: NHLBI('atrial-fibrillation/treatment', 'Atrial Fibrillation: Treatment'),
+  strokesx: NHLBI('stroke/symptoms', 'Stroke: Symptoms'),
+  cardiov: ML('ency/article/007110.htm', 'Cardioversion'),
   afdx: NHLBI('atrial-fibrillation/diagnosis', 'Atrial Fibrillation: Diagnosis'),
   asthma: HA('6-5-asthma', 'Asthma'),
   copd: HA('6-6-copd', 'COPD'),

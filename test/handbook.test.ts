@@ -38,7 +38,7 @@ test('label quotes are in the label, word for word', () => {
 });
 
 test('every source is an official page, and a disease lists all the ones it quotes', () => {
-  const HOSTS = /^https:\/\/([\w-]+\.)*(nih\.gov|medlineplus\.gov|cdc\.gov|canada\.ca|heartandstroke\.ca|wtcs\.pressbooks\.pub)\//;
+  const HOSTS = /^https:\/\/([\w-]+\.)*(nih\.gov|medlineplus\.gov|cdc\.gov|canada\.ca|heartandstroke\.ca|who\.int|thrombosiscanada\.ca|wtcs\.pressbooks\.pub)\//;
   none(Object.keys(SOURCES).filter((k) => !ALL_FACTS.some((f) => f.src === k)));
   none(Object.values(SOURCES).filter((s) => !HOSTS.test(s.url) || !s.title || !s.by));
   for (const c of CONDITIONS) {
@@ -70,6 +70,11 @@ test('every disease page is complete, and its links lead somewhere', () => {
   none(SYSTEMS.filter((s) => !CONDITIONS.some((c) => c.sys === s.id)));
 });
 
+test('a disease lists no drug that is only for something else', () => {
+  // Cathflo clears a blocked catheter. It is never the treatment of a clot in a vessel.
+  none(CONDITIONS.filter((c) => c.meds.some((m) => drugsFor(m).includes('alteplase-cathflo'))).map((c) => c.id));
+});
+
 test('a drug page knows the diseases it is used for', () => {
   assert.ok(usesOf('furosemide').some((u) => u.c.id === 'heart-failure'));
   assert.equal(CLASS_OF.furosemide.id, 'loop');
@@ -80,6 +85,8 @@ test('search finds a disease by its name, its short name and its signs', () => {
   assert.equal(ids('Heart failure')[0], 'heart-failure');
   assert.equal(ids('chf')[0], 'heart-failure');
   assert.equal(ids('high blood pressure')[0], 'hypertension');
+  assert.equal(ids('claudication')[0], 'peripheral-artery-disease', 'a search word that is not another name');
+  assert.ok(!CONDITION['peripheral-artery-disease'].aka?.includes('claudication'));
   assert.ok(ids('swollen legs').includes('heart-failure'));
   assert.ok(ids('swollen legs').includes('dvt-pe'), 'the page says "swelling" and "leg"');
   assert.ok(findDiseases(CONDITIONS, 'swollen legs')[0].sign);

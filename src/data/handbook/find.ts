@@ -30,7 +30,7 @@ export function findDiseases(all: Condition[], q: string): DiseaseHit[] {
   if (!words.length) return [];
   const hits: [number, DiseaseHit][] = [];
   for (const c of all) {
-    const names = [c.name, ...(c.aka || [])].map(norm);
+    const names = [c.name, ...(c.aka || []), ...(c.search || [])].map(norm);
     let s = 0, sign: string | undefined;
     if (names.includes(t)) s = 100;
     else if (names[0].startsWith(t)) s = 90;
