@@ -2,8 +2,8 @@ import type { Condition } from '../types';
 
 export const HEART: Condition[] = [
   {
-    id: 'heart-failure', name: 'Heart failure', aka: ['HF', 'CHF', 'congestive heart failure', 'fluid overload', 'pulmonary edema'], sys: 'heart',
-    src: ['hf', 'hfca', 'hfml'],
+    id: 'heart-failure', name: 'Heart failure', aka: ['HF', 'CHF', 'congestive heart failure'], search: ['fluid overload', 'pulmonary edema'], sys: 'heart',
+    src: ['hf', 'hfca', 'hfml', 'hfnh'],
     picture: 'mammalian-heart-and-blood-vessels.2',
     what: [
       ['The heart does not pump blood as well as it should', 'occurs when the heart loses its effectiveness in pumping blood'],
@@ -11,7 +11,7 @@ export const HEART: Condition[] = [
     ],
     flow: [
       ['Weak or stiff heart', 'The heart is too weak, too stiff, or both', 'It can happen if the heart is too weak or too stiff, or both', 'hfca'],
-      ['Less blood out', 'Each minute, less blood reaches the body', 'is referred to as decreased cardiac output'],
+      ['Too little blood out', 'The heart does not pump enough blood for what the body needs', 'your heart doesn’t pump enough blood for your body’s needs', 'hfnh'],
       ['Fluid backs up', 'Fluid collects in the lungs, belly and legs', 'fluid collects in your lungs, abdomen, and legs', 'hfml'],
       ['Symptoms', 'Tired, short of breath and swollen', 'classic symptoms of fatigue, shortness of breath, edema, or lung congestion can occur'],
     ],
@@ -27,13 +27,14 @@ export const HEART: Condition[] = [
     urgent: [
       ['Breathing, swelling, lung sounds or mental status getting worse', 'include worsening dyspnea, edema, lung sounds, and mental status'],
       ['Less urine than before', 'may also have decreased urine output (oliguria)'],
-      ['Report these fast: the person often needs hospital care, IV diuretics and oxygen', 'often require hospitalization and treatment with intravenous diuretics, oxygen therapy'],
+      ['Report these fast: the person often needs hospital care and IV diuretics', 'often require hospitalization and treatment with intravenous diuretics'],
     ],
     care: {
       watch: [
         ['Know the person\'s baseline: edema, lung sounds, mental status, kidney function', 'must know their baseline status in terms of edema, lung sounds, mental status, and kidney function'],
         ['Weigh every morning: same scale, after the bathroom, before eating', 'Weigh yourself every morning on the same scale when you get up -- before you eat but after you use the bathroom', 'hfml'],
-        ['Check electrolytes: diuretics can lower potassium', 'diuretics can cause hypokalemia and other electrolyte imbalances, so electrolytes must be monitored carefully'],
+        ['Check electrolytes: loop diuretics can lower potassium', 'diuretics can cause hypokalemia and other electrolyte imbalances, so electrolytes must be monitored carefully'],
+        ['Spironolactone can raise potassium, more so with poor kidneys', 'Spironolactone oral suspension can cause hyperkalemia. This risk is increased by impaired renal function', 'fda:spironolactone'],
       ],
       act: [
         ['Raise the head on pillows or use a recliner', 'sleep with their head elevated on pillows or in a recliner to promote lung expansion'],
@@ -58,11 +59,12 @@ export const HEART: Condition[] = [
       { cls: 'acei', why: ['Relax blood vessels, so the heart pumps against less', 'Relax systemic blood vessels, thus reducing systemic resistance and increasing cardiac output'] },
       { cls: 'arb', why: ['Relax blood vessels, so the heart pumps against less', 'Relax systemic blood vessels, thus reducing systemic resistance and increasing cardiac output'] },
       { cls: 'arni', why: ['One of the medicines a person with heart failure may need', 'You may need to take a combination of medications including one or more of these: angiotensin receptor - neprilysin inhibitor (ARNI)', 'hfca'] },
-      { cls: 'bb', drugs: ['bisoprolol', 'carvedilol', 'metoprolol'], why: ['Slow the heart so it fills better. They can also worsen heart failure, so watch closely', 'allow for increased ventricular filling before each contraction. However, beta-blockers can worsen HF, so they must be monitored carefully'] },
+      { cls: 'bb', drugs: ['bisoprolol', 'carvedilol'], why: ['Slow the heart so it fills better. They can also worsen heart failure, so watch closely', 'allow for increased ventricular filling before each contraction. However, beta-blockers can worsen HF, so they must be monitored carefully'] },
       { cls: 'mra', why: ['Reduce fluid retention', 'Aldosterone Antagonists: Reduce fluid retention'] },
       { cls: 'sglt2', why: ['One of the medicines a person with heart failure may need', 'SGLT2 inhibitor (sodium-glucose contransporter-2 inhibitors)', 'hfca'] },
       { cls: 'digoxin', why: ['May be added for some people with heart failure', 'digoxin (Lanoxin or Toloxin)', 'hfca'] },
     ],
+    medsNote: ['Never give an ARNI with an ACE inhibitor. When switching, leave 36 hours between them', 'Do not administer within 36 hours of switching from or to an ACE inhibitor', 'fda:sacubitril-valsartan'],
     skills: ['focused-assessments', 'positioning-patients-in-bed', 'oxygen-therapy-systems', 'vital-signs'],
     example: {
       who: 'Mr. Okafor, 72, went home after heart failure treatment. At the clinic he says: "I gained 2 kg since yesterday, and I slept in my chair."',
@@ -73,11 +75,12 @@ export const HEART: Condition[] = [
     },
   },
   {
-    id: 'hypertension', name: 'Hypertension', aka: ['high blood pressure', 'HTN', 'BP'], sys: 'heart',
-    src: ['htn', 'hf'],
+    id: 'hypertension', name: 'Hypertension', aka: ['high blood pressure', 'HTN'], search: ['BP'], sys: 'heart',
+    src: ['htn', 'htnca', 'htnsym', 'hf'],
     picture: 'how-is-blood-pressure-measured.3',
     what: [
       ['Blood pressure that stays higher than normal over time', 'Hypertension refers to chronically elevated blood pressure'],
+      ['In Canada that means readings consistently at or above 130/80', 'According to the 2025 Hypertension Canada guidelines, you have high blood pressure if your readings are consistently at or above 130/80 mmHg', 'htnca'],
       ['Many people have no symptoms and do not know they have it', 'Many individuals with hypertension have no symptoms and are unaware of the condition'],
     ],
     flow: [
@@ -88,15 +91,16 @@ export const HEART: Condition[] = [
     ],
     signs: [
       ['whole', 'Often no symptoms at all', 'Many individuals with hypertension are asymptomatic'],
-      ['head', 'Sometimes headache, dizziness or fainting', 'some develop symptoms as a result of hypertension, such as a headache, dizziness, or fainting'],
+      ['head', 'Sometimes headache or dizziness', 'some develop symptoms as a result of hypertension, such as a headache, dizziness, or fainting'],
     ],
     urgent: [
-      ['Hypertensive crisis: systolic above 180 or diastolic above 120', 'Hypertensive Crisis Higher than 180 Higher than 120'],
+      ['Very high pressure with a sudden severe headache, chest or back pain, trouble breathing, weakness, or a change in sight or speech: call for emergency help now', 'if you have any of these symptoms, call 9-1-1 : - A sudden, severe headache - Difficulty breathing - Sudden, severe pain in your abdomen, chest, or back - Numbness or weakness - A sudden change in vision - Problems talking', 'htnsym'],
+      ['Above 180/120 with no symptoms: measure again after 5 minutes. Still high: tell the provider', 'If your blood pressure is 180/120 but you don’t have symptoms, wait 5 minutes and check your blood pressure again. If it is still high, call your healthcare provider', 'htnsym'],
     ],
     care: {
       watch: [
         ['Measure in both arms, with the person seated and relaxed', 'Blood pressure should be measured in both arms while a client is seated and relaxed'],
-        ['One high reading is not a diagnosis: at least 2 separate occasions are needed', 'recording blood pressures on at least two separate occasions'],
+        ['One high reading is not a diagnosis: it takes several correct readings, at home or in the clinic', 'only diagnose high blood pressure if multiple readings taken correctly - either at home or during clinic visits over several days', 'htnca'],
         ['Look for organ damage: heart, eyes and kidneys', 'evaluate for signs of organ damage as a result of sustained elevated blood pressures'],
       ],
       act: [
@@ -110,7 +114,7 @@ export const HEART: Condition[] = [
       ],
     },
     tests: [
-      ['Repeat BP readings', 'Two or more occasions, and often a home log', 'recording blood pressures on at least two separate occasions'],
+      ['Repeat BP readings', 'Several correct readings, at home or over several days in the clinic', 'multiple readings taken correctly - either at home or during clinic visits over several days', 'htnca'],
       ['Echocardiogram', 'Checks if the left ventricle has grown thicker', 'an echocardiogram to examine for left ventricular hypertrophy (enlargement)'],
       ['Kidney tests', 'High creatinine or a low GFR can mean kidney damage', 'kidney function tests to evaluate for elevated levels of serum creatinine or decreased glomerular filtration rate (GFR)'],
       ['Eye exam', 'Looks at the small vessels in the retina', 'fundoscopic examination of retinal blood vessels within the eyes'],
@@ -118,10 +122,11 @@ export const HEART: Condition[] = [
     meds: [
       { cls: 'thiazide', why: ['Remove salt and water, which lowers blood volume', 'Eliminate excess sodium and fluid, thus reducing blood volume and blood pressure'] },
       { cls: 'acei', why: ['Stop angiotensin II from being made, so vessels widen', 'Block the conversion of Angiotensin I to Angiotensin II in the renin-angiotensin-aldosterone system, leading to vasodilation'] },
-      { cls: 'arb', why: ['Block angiotensin II, which narrows vessels', 'Block the effects of Angiotensin II, a hormone that causes vasoconstriction, thus lowering blood pressure'] },
+      { cls: 'arb', why: ['Stop angiotensin II from narrowing the vessels', 'Block the effects of Angiotensin II, a hormone that causes vasoconstriction, thus lowering blood pressure'] },
       { cls: 'ccb', why: ['Relax the blood vessels', 'Relax blood vessels by blocking calcium, thus causing vasodilation and decreased blood pressure'] },
-      { cls: 'bb', why: ['Slow the heart and soften each beat', 'causing decreased heart rate and force of heart contractions, thus lowering blood pressure'] },
-      { cls: 'vasodilators', why: ['Relax the muscle in the vessel wall', 'Directly relax vascular smooth muscle, causing vasodilation and reducing blood pressure'] },
+      { cls: 'bb', drugs: ['metoprolol', 'bisoprolol', 'carvedilol', 'atenolol', 'labetalol'], why: ['Slow the heart and soften each beat', 'causing decreased heart rate and force of heart contractions, thus lowering blood pressure'] },
+      { cls: 'vasodilators', drugs: ['hydralazine'], why: ['Relax the muscle in the vessel wall', 'Directly relax vascular smooth muscle, causing vasodilation and reducing blood pressure'] },
+      { cls: 'vasodilators', name: 'IV vasodilator for a crisis', drugs: ['nitroprusside'], why: ['Only for a hypertensive crisis: lowers the pressure at once', 'indicated for the immediate reduction of blood pressure of adult and pediatric patients in hypertensive crises', 'fda:nitroprusside'] },
     ],
     skills: ['how-is-blood-pressure-measured', 'manual-blood-pressure-measurement', 'vital-signs'],
     example: {
@@ -133,8 +138,8 @@ export const HEART: Condition[] = [
     },
   },
   {
-    id: 'coronary-artery-disease', name: 'Coronary artery disease & heart attack', aka: ['CAD', 'MI', 'myocardial infarction', 'angina', 'ACS', 'chest pain'], sys: 'heart',
-    src: ['cad'],
+    id: 'coronary-artery-disease', name: 'Coronary artery disease & heart attack', aka: ['CAD', 'MI', 'myocardial infarction', 'ACS'], search: ['angina', 'chest pain'], sys: 'heart',
+    src: ['cad', 'mica', 'angca', 'midx', 'mitx'],
     picture: 'mammalian-heart-and-blood-vessels.2',
     what: [
       ['Plaque narrows the arteries that feed the heart muscle', 'caused by plaque buildup that causes the inside of the coronary arteries to narrow over time'],
@@ -155,7 +160,8 @@ export const HEART: Condition[] = [
       ['whole', 'In women it may be only tiredness and indigestion', 'Women may only experience fatigue and indigestion-type symptoms'],
     ],
     urgent: [
-      ['Chest pain at rest, or longer than 5 minutes, that rest or nitroglycerin does not fully stop', 'Longer duration than five minutes. Rest and/or nitroglycerin may improve but not completely resolve the pain'],
+      ['Signs of a heart attack, or angina that lasts more than a few minutes: call for emergency help now', 'What do you do if angina lasts longer than a few minutes? - Call 9-1-1 or your local emergency response number immediately', 'angca'],
+      ['Pain that rest or nitroglycerin does not stop needs urgent attention', 'Unstable angina may not respond to rest or nitroglycerin. It needs urgent attention', 'angca'],
       ['It can be a heart attack starting: act at once', 'Requires immediate medical attention to prevent a myocardial infarction'],
     ],
     care: {
@@ -168,17 +174,19 @@ export const HEART: Condition[] = [
         ['New or unstable chest pain: tell the provider or call for emergency help, and get an ECG right away', 'notifying the provider and/or obtaining emergency assistance. Common interventions include the following: Obtain stat ECG'],
         ['Give oxygen if SpO₂ is under 92%, or by your unit\'s protocol', 'Administer oxygen if SpO2 is less than 92% or per agency protocol'],
         ['Give nitroglycerin and aspirin as ordered', 'Administer nitroglycerin to dilate the blood vessels and improve blood flow to the heart. Administer aspirin to reduce the opportunity for clot formation'],
+        ['Before nitroglycerin, ask about sildenafil, tadalafil or similar: together they can drop the blood pressure badly', 'PDE-5 Inhibitors, such as avanafil, sildenafil, tadalafil, vardenafil hydrochloride. Concomitant use can cause severe hypotension', 'fda:nitroglycerin'],
       ],
       teach: [
+        ['Signs of a heart attack: call emergency services first, then rest and take your nitroglycerin', 'CALL 9-1-1 or your local emergency number immediately. - Stop all activity. Sit or lie down, in whatever position is most comfortable. - Take your nitroglycerin', 'mica'],
+        ['Angina that lasts more than a few minutes: call too. Do not wait to finish the tablets', 'What do you do if angina lasts longer than a few minutes? - Call 9-1-1 or your local emergency response number immediately', 'angca'],
         ['Nitroglycerin: sit down first, then let the tablet melt under the tongue', 'advise client to be in a seated position and then place the tablet under the tongue and allow it to dissolve'],
-        ['One tablet every 5 minutes, up to 3 doses', 'self-administer one tablet every five minutes for a total of three doses'],
+        ['One tablet every 5 minutes, never more than 3 in 15 minutes', 'One additional tablet may be administered every 5 minutes until relief is obtained. No more than three tablets are recommended within a 15-minute period', 'fda:nitroglycerin'],
         ['Keep the tablets in their own bottle, away from light', 'stored in their original container and protected from light'],
-        ['Know the signs of a heart attack and when to call 911', 'recognize symptoms of an unstable angina and/or myocardial infarction and when to call 911'],
       ],
     },
     tests: [
       ['ECG', 'Shows rate, rhythm and electrical activity', 'Measures the electrical activity, rate, and rhythm of the heart'],
-      ['Troponin', 'Blood test: rises when heart tissue is damaged', 'measures protein released into the bloodstream when heart tissue is damaged'],
+      ['Troponin', 'Blood test: rises when heart muscle dies. One normal result is not the end: it is often repeated', 'Troponin leaks when heart muscle cells die during a heart attack. Blood tests often are repeated to check for changes over time', 'midx'],
       ['Catheterization and stent', 'A balloon opens the artery and a stent can keep it open', 'A small mesh device, known as a stent, may also be inserted to help keep the coronary artery open'],
       ['Bypass surgery (CABG)', 'A graft carries blood around the blockage', 'Blocked coronary arteries are bypassed using grafts'],
     ],
@@ -186,9 +194,9 @@ export const HEART: Condition[] = [
       { cls: 'nitrates', why: ['Widen the coronary arteries and relieve angina', 'Relaxes and dilates coronary blood vessels to increase blood flow to cardiac muscle tissue and resolve angina'] },
       { cls: 'antiplatelets', why: ['Aspirin and clopidogrel help stop clots on plaque', 'Help reduce the buildup of thrombotic plaque in the coronary arteries. Common medications include aspirin and clopidogrel'] },
       { cls: 'statins', why: ['Lower LDL cholesterol, so less plaque builds up', 'statins like atorvastatin and simvastatin to lower LDL blood levels'] },
-      { cls: 'bb', why: ['The heart needs less oxygen', 'reduce myocardial oxygen consumption by lowering heart rate, blood pressure, and myocardial contractility'] },
+      { cls: 'bb', drugs: ['metoprolol', 'atenolol', 'carvedilol'], why: ['The heart needs less oxygen', 'reduce myocardial oxygen consumption by lowering heart rate, blood pressure, and myocardial contractility'] },
       { cls: 'acei', why: ['Control blood pressure and ease the strain on the heart', 'Control blood pressure and reduce strain on the heart. Common medications include beta-blockers, ACE inhibitors'] },
-      { cls: 'lytics', why: ['Dissolve the clot during a heart attack', 'Used to dissolve blood clots that are blocking coronary arteries during an acute myocardial infarction'] },
+      { cls: 'lytics', drugs: ['alteplase', 'tenecteplase'], why: ['For some heart attacks, when angioplasty cannot be done soon enough', 'You may be given these if you were unable to reach a hospital that can do a percutaneous coronary intervention (see below) quickly enough', 'mitx'] },
     ],
     skills: ['vital-signs', 'pain-assessment', 'oxygen-therapy-systems', 'initial-and-emergency-assessment'],
     example: {
@@ -200,8 +208,8 @@ export const HEART: Condition[] = [
     },
   },
   {
-    id: 'atrial-fibrillation', name: 'Atrial fibrillation', aka: ['AF', 'AFib', 'A-fib', 'irregular heartbeat', 'arrhythmia', 'palpitations'], sys: 'heart',
-    src: ['afml', 'af', 'afsym', 'aftx', 'afdx'],
+    id: 'atrial-fibrillation', name: 'Atrial fibrillation', aka: ['AF', 'AFib', 'A-fib'], search: ['irregular heartbeat', 'arrhythmia', 'palpitations'], sys: 'heart',
+    src: ['afml', 'af', 'afsym', 'aftx', 'afdx', 'strokesx', 'cardiov'],
     picture: 'mammalian-heart-and-blood-vessels.5',
     what: [
       ['The upper chambers of the heart quiver instead of squeezing, so the beat is irregular and usually too fast', 'the atria contract in a chaotic manner, or "quivers." This creates a very irregular heart rhythm that is also usually too fast'],
@@ -221,23 +229,27 @@ export const HEART: Condition[] = [
       ['whole', 'Sometimes no symptoms at all', 'It often occurs with no symptoms', 'afsym'],
     ],
     urgent: [
+      ['Face drooping, a weak arm or slurred speech can be a stroke: call for emergency help right away', 'Is their speech slurred or strange? T — Time: If you observe any of these signs, call 9-1-1 right away', 'strokesx'],
       ['Chest pain or pressure can be a heart attack: call 911', 'may be a sign of a heart attack. Call 911 or the local emergency number right away if you have chest pain or pressure'],
     ],
     care: {
       watch: [
         ['Feel the pulse: is it fast, uneven, or both?', 'Your pulse may feel fast, uneven, or both'],
-        ['Heart rate is very often over 100, and blood pressure normal or low', 'is very often over 100 beats per minute. Blood pressure may be normal or low'],
+        ['Heart rate is very often over 100. Blood pressure may be normal or low', 'is very often over 100 beats per minute. Blood pressure may be normal or low'],
         ['On a blood thinner: watch for bleeding', 'Blood-thinning medicines carry a risk of bleeding', 'aftx'],
         ['On a beta blocker: watch for a heart rate that is too slow', 'If the dose is too high, the heart may beat too slowly', 'aftx'],
+        ['Diltiazem can cause heart failure or make it worse', 'Diltiazem is a negative inotrope and can cause decreased systolic function and heart failure', 'fda:diltiazem'],
       ],
       act: [
         ['Note when it happens, how often, and what the person feels', 'Keep track of when and how often your symptoms occur and what you feel', 'afsym'],
         ['Prepare for cardioversion if it is ordered: electric shocks, or medicines given into a vein', 'Electric shocks to your heart Medicines given through a vein'],
+        ['Before a planned cardioversion, check the blood thinner orders: they prevent a clot', 'Some people may need to start blood thinners beforehand to prevent small blood clots', 'cardiov'],
       ],
       teach: [
         ['Most people with AFib need a blood thinner to lower stroke risk', 'People with AFib will most often need to take blood thinner medicines'],
         ['Limit alcohol and stimulants', 'Limit or avoid alcohol or stimulants that may increase your heart rate', 'aftx'],
-        ['Be active, manage stress and stop smoking', 'Manage stress . Quit smoking', 'aftx'],
+        ['Be physically active', 'Be physically active', 'aftx'],
+        ['Manage stress and stop smoking', 'Manage stress . Quit smoking', 'aftx'],
       ],
     },
     tests: [
@@ -249,11 +261,12 @@ export const HEART: Condition[] = [
     meds: [
       { cls: 'doacs', why: ['Prevent clots and lower the risk of stroke', 'prevent blood clots and lower the risk of stroke', 'aftx'] },
       { cls: 'warfarin', why: ['An older blood thinner that prevents clots', 'Blood thinners such as warfarin or direct-acting oral anticoagulants (DOACs)', 'aftx'] },
-      { cls: 'bb', why: ['Slow the lower chambers, so they have time to fill', 'help slow the rate at which the heart\'s lower chambers pump blood throughout the body', 'aftx'] },
+      { cls: 'bb', drugs: ['metoprolol', 'bisoprolol', 'carvedilol', 'atenolol', 'esmolol'], why: ['Slow the lower chambers, so they have time to fill', 'help slow the rate at which the heart\'s lower chambers pump blood throughout the body', 'aftx'] },
       { cls: 'ccb', drugs: ['diltiazem'], why: ['Control the rate when a beta blocker does not fit', 'Patients with lung problems who cannot take beta blockers may take calcium channel blockers', 'aftx'] },
       { cls: 'digoxin', why: ['Slows the irregular heartbeat', 'These medicines may include beta-blockers, calcium channel blockers, digoxin, and anti-arrhythmics'] },
       { cls: 'antiarrhythmics', drugs: ['amiodarone'], why: ['Can bring back a steady rhythm', 'change an abnormal heart rhythm to a normal, steady rhythm', 'aftx'] },
     ],
+    medsNote: ['With an artificial heart valve, a DOAC such as apixaban is not recommended', 'Prosthetic heart valves: ELIQUIS use not recommended', 'fda:apixaban'],
     skills: ['radial-pulse', 'apical-pulse', 'vital-signs'],
     example: {
       who: 'Mr. Lavoie, 78, has AFib. He feels well and wants to stop his blood thinner because "my heart is fine now".',
@@ -264,18 +277,17 @@ export const HEART: Condition[] = [
     },
   },
   {
-    id: 'dvt-pe', name: 'Deep vein thrombosis & pulmonary embolism', aka: ['DVT', 'PE', 'blood clot', 'VTE', 'leg clot', 'lung clot'], sys: 'heart',
-    src: ['dvt'],
+    id: 'dvt-pe', name: 'Deep vein thrombosis & pulmonary embolism', aka: ['DVT', 'PE', 'VTE'], search: ['blood clot', 'leg clot', 'lung clot'], sys: 'heart',
+    src: ['dvt', 'peml', 'vtetx', 'dvtca'],
     picture: 'mammalian-heart-and-blood-vessels.7',
     what: [
       ['A clot in a deep vein, usually in the lower leg, thigh or pelvis', 'usually develop in the lower leg, thigh, or pelvis, but they can also occur in the arm'],
       ['A piece can travel to the lungs: a pulmonary embolism (PE), a medical emergency', 'PEs are medical emergencies that require emergent treatment'],
     ],
     flow: [
-      ['Blood slows', 'Not moving, or a weak heart, slows the blood', 'slow blood flow, often caused by immobility, medication therapies, and heart failure'],
-      ['It clots easily', 'Low fluids, pregnancy, the pill or smoking raise the risk', 'deficient fluid volume, pregnancy, oral contraceptive use, or smoking'],
-      ['Vein is injured', 'Often by major surgery or a fracture', 'often caused by major surgery (particularly the abdomen, pelvis, hips, or legs), fracture'],
-      ['A clot can travel', 'It moves with the blood and gets stuck in the lungs', 'travels through venous circulation and gets lodged in the blood vessels of the lungs'],
+      ['A clot can start', 'Slow blood, blood that clots easily, or an injured vein', 'are venous stasis, hypercoagulability, and injury to a vein'],
+      ['It can travel', 'It moves with the blood and gets stuck in the lungs', 'travels through venous circulation and gets lodged in the blood vessels of the lungs'],
+      ['Lung tissue is harmed', 'Blood cannot pass, and that part of the lung dies', 'This impedes blood flow, and impacted lung tissue dies'],
     ],
     signs: [
       ['leg', 'One leg swollen, red and warm, with calf pain', 'unilateral extremity edema, redness, warmth, and calf pain'],
@@ -286,28 +298,31 @@ export const HEART: Condition[] = [
       ['head', 'PE: sudden anxiety, faint or less alert', 'lightheadedness, change in level of consciousness, or fainting Sudden anxiety'],
     ],
     urgent: [
-      ['Sudden trouble breathing, chest pain, coughing blood or fainting: treat it as a PE', 'PEs are medical emergencies that require emergent treatment'],
+      ['Sudden trouble breathing, chest pain, coughing blood or fainting can be a PE: call for emergency help now', 'Go to the emergency room or call 911 or the local emergency number, if you have symptoms of a pulmonary embolus', 'peml'],
       ['Any sign of a DVT: tell the provider now, for urgent testing', 'should be immediately communicated to the health care provider for urgent diagnostic testing'],
     ],
     care: {
       watch: [
+        ['At risk: people who cannot move much, or with heart failure', 'slow blood flow, often caused by immobility, medication therapies, and heart failure'],
+        ['At risk: pregnancy, low fluids, smoking, some birth control pills', 'deficient fluid volume, pregnancy, oral contraceptive use, or smoking'],
+        ['At risk: after major surgery or a fracture', 'often caused by major surgery (particularly the abdomen, pelvis, hips, or legs), fracture'],
         ['Look at both legs at the same time: early signs are easy to miss', 'The bilateral extremities should be examined simultaneously because DVTs can initially cause minor signs that are easily missed'],
         ['Do not rely on Homan\'s sign', 'it is not sensitive or specific for diagnosing DVT'],
         ['On a blood thinner: watch for bleeding', 'nurses must closely monitor for unusual bleeding and implement bleeding precautions'],
       ],
       act: [
-        ['Get people up early, or do leg exercises in bed', 'Encourage early ambulation or frequent leg exercises in postoperative clients or those who are bed-bound'],
-        ['Use compression devices or stockings if ordered', 'sequential compression devices (SCDs) or compression stockings'],
-        ['Give the ordered blood thinner and pain relief', 'administer prescribed anticoagulants and manage discomfort by administering analgesics as needed'],
+        ['To prevent a clot: get people up early, or do leg exercises in bed', 'Encourage early ambulation or frequent leg exercises in postoperative clients or those who are bed-bound'],
+        ['To prevent a clot: compression devices or stockings, if ordered', 'Apply mechanical measures to prevent venous stasis, as prescribed, such as sequential compression devices (SCDs) or compression stockings'],
+        ['DVT confirmed: give the ordered blood thinner and pain relief', 'If a DVT is diagnosed, nurses administer prescribed anticoagulants and manage discomfort by administering analgesics as needed'],
       ],
       teach: [
         ['Long trip? Get up and walk every 1 to 2 hours', 'traveling for more than four hours, get up and walk around every one to two hours'],
         ['While sitting: raise and lower your heels', 'raising and lowering your heels while keeping your toes on the floor'],
-        ['Loose clothes, no smoking, stay active', 'stopping smoking, maintaining a healthy weight, and avoiding a sedentary lifestyle'],
+        ['Loose clothes, no smoking, stay active', 'Wear loose-fitting clothes. - Reduce your risk by stopping smoking, maintaining a healthy weight, and avoiding a sedentary lifestyle'],
       ],
     },
     tests: [
-      ['D-dimer', 'Blood test. If it is negative, a DVT is not likely', 'If the D-dimer test is negative, it means that the client probably does not have a DVT'],
+      ['D-dimer', 'Blood test for a person with a low risk score. If a DVT is likely, an ultrasound comes first', 'Patients with an unlikely PTP for DVT should then undergo D-dimer testing with management as outlined in Figure 1 below. Patients with a likely PTP should have either a proximal CUS or whole leg CUS as the recommended first-line test', 'dvtca'],
       ['Duplex ultrasound', 'Shows blood flow and clots in the deep veins', 'can detect blockages or blood clots in the deep veins'],
       ['CT pulmonary angiography', 'X-ray images of the lung vessels, for a suspected PE', 'injection of contrast material into a vein to provide images of the blood vessels in the lungs'],
       ['Vena cava filter', 'Catches a clot before it reaches the lungs', 'to trap an embolus before it reaches the lungs'],
@@ -316,7 +331,7 @@ export const HEART: Condition[] = [
       { cls: 'heparins', why: ['Stop the clot from growing while the body clears it', 'preventing the clot from becoming larger while the body slowly reabsorbs it'] },
       { cls: 'doacs', why: ['Blood thinners taken by mouth', 'Anticoagulants administered orally include warfarin, dabigatran, rivaroxaban, apixaban'] },
       { cls: 'warfarin', why: ['Often started together with heparin', 'typically started on heparin injections and transitioned to coumadin'] },
-      { cls: 'lytics', why: ['Dissolve the clot in severe cases, with a high bleeding risk', 'have a high risk of excessive bleeding compared to the anticoagulants, so they are prescribed for severe cases'] },
+      { cls: 'lytics', drugs: ['alteplase'], why: ['Only for a clot that threatens life, such as a severe PE: it can cause sudden bleeding', 'Because thrombolytics can cause sudden bleeding, they are used only for serious and potentially life-threatening VTE events, such as pulmonary embolism', 'vtetx'] },
     ],
     skills: ['intradermal-and-subcutaneous-injections', 'assisting-a-patient-to-a-sitting-position-and-am', 'focused-assessments'],
     example: {
@@ -328,8 +343,8 @@ export const HEART: Condition[] = [
     },
   },
   {
-    id: 'peripheral-artery-disease', name: 'Peripheral artery disease', aka: ['PAD', 'PVD', 'claudication', 'poor circulation'], sys: 'heart',
-    src: ['pad'],
+    id: 'peripheral-artery-disease', name: 'Peripheral artery disease', aka: ['PAD'], search: ['PVD', 'claudication', 'poor circulation'], sys: 'heart',
+    src: ['pad', 'padsx', 'limb'],
     picture: 'mammalian-heart-and-blood-vessels.7',
     what: [
       ['Narrow or blocked arteries bring too little blood to the legs', 'narrowed or blocked arteries, causing reduced oxygenated blood flow to the lower extremities'],
@@ -349,7 +364,9 @@ export const HEART: Condition[] = [
       ['foot', 'Numbness, tingling or weakness', 'Numbness, tingling, or weakness in the extremities'],
     ],
     urgent: [
-      ['The 6 P\'s, all of a sudden: pain, paralysis, paresthesia, pulselessness, pallor, and a cold limb', 'known as the 6P\'s : Pain Paralysis Paresthesia Pulselessness Pallor Poikilothermia'],
+      ['A limb that is suddenly painful, pale, cold, numb, weak or without a pulse: get emergency help. Do not wait for all the signs', 'Go to the emergency room or call 911 or the local emergency number if you have symptoms of arterial embolism', 'limb'],
+      ['The 6 P\'s of a blocked artery: pain, paralysis, paresthesia, pulselessness, pallor, and a cold limb', 'known as the 6P\'s : Pain Paralysis Paresthesia Pulselessness Pallor Poikilothermia'],
+      ['Foot pain at rest, or sores that do not heal, mean severe disease: report it now', 'In severe PAD, pain in your leg and foot when at rest is called critical limb ischemia. - Sores or wounds on your toes, feet, or legs may appear, may heal slowly, or may not heal at all', 'padsx'],
       ['After vessel surgery: any sign of less blood flow goes to the surgeon at once', 'Any signs of decreased perfusion or bypass rupture should be immediately reported to the surgeon'],
     ],
     care: {
@@ -375,10 +392,10 @@ export const HEART: Condition[] = [
       ['Bypass graft', 'A new path for blood around the blockage', 'bypassing blocked or narrowed arteries using grafts'],
     ],
     meds: [
-      { cls: 'antiplatelets', why: ['Lower the risk of clots on plaque', 'Reduce the risk of thrombosis formation in plaques'] },
+      { cls: 'antiplatelets', drugs: ['aspirin', 'clopidogrel'], why: ['Lower the risk of clots on plaque', 'Reduce the risk of thrombosis formation in plaques'] },
       { cls: 'statins', why: ['Lower LDL cholesterol', 'Lower LDL cholesterol levels and can reduce the risk of plaque buildup'] },
       { cls: 'acei', why: ['Control blood pressure, so arteries have less strain', 'Control high blood pressure and reduce strain on the arteries'] },
-      { cls: 'lytics', why: ['Clear a clot that suddenly blocks the flow', 'Eliminate blood clots in acute situations when blood flow is obstructed'] },
+      { cls: 'lytics', drugs: ['alteplase'], why: ['Clear a clot that suddenly blocks the flow', 'Eliminate blood clots in acute situations when blood flow is obstructed'] },
     ],
     skills: ['focused-assessments', 'wound-healing-and-assessment', 'simple-dressing-change'],
     example: {
@@ -391,7 +408,7 @@ export const HEART: Condition[] = [
   },
   {
     id: 'endocarditis', name: 'Infective endocarditis', aka: ['IE', 'heart valve infection'], sys: 'heart',
-    src: ['ie'],
+    src: ['ie', 'whobc', 'whosepsis'],
     picture: 'mammalian-heart-and-blood-vessels.2',
     what: [
       ['An infection of the inner lining of the heart and its valves', 'an infection of the inner lining of the heart chambers and valves caused by bacteria or fungi'],
@@ -421,9 +438,10 @@ export const HEART: Condition[] = [
         ['Listen for a change in the heart sounds', 'New or changing heart murmurs, indicating valve involvement'],
       ],
       act: [
-        ['Collect blood cultures', 'Blood cultures are collected from individuals suspected of having IE to identify the causative microorganism'],
+        ['Collect the ordered blood cultures before antibiotics start', 'Collect blood cultures before antibiotics are started', 'whobc'],
+        ['Very sick? Do not hold up antibiotics to take cultures', 'Treatment priorities are antibiotics and supportive therapy – these should not be delayed by taking blood cultures', 'whosepsis'],
         ['Give IV antibiotics as ordered, usually for several weeks', 'typically administered intravenously for several weeks to eradicate the infecting microorganism'],
-        ['Treat pain in the chest or joints', 'Prescribed analgesics are safely administered if IE causes pain in locations such as the chest and joints'],
+        ['Give ordered pain relief, for example for sore joints', 'Prescribed analgesics are safely administered if IE causes pain in locations such as the chest and joints'],
       ],
       teach: [
         ['What the medicine is for, and which signs to report at once', 'purpose of prescribed medications and signs of complications to promptly report to the health care provider'],
@@ -435,7 +453,7 @@ export const HEART: Condition[] = [
       ['Valve surgery', 'Repairs or replaces a damaged valve', 'valve repair, valve replacement, or debridement of the lesion'],
     ],
     meds: [
-      { cls: 'mrsa', drugs: ['vancomycin'], why: ['IV antibiotics are the main treatment. The germ decides which one', 'Antibiotics are the cornerstone of treatment for IE'] },
+      { cls: 'mrsa', name: 'Vancomycin', drugs: ['vancomycin'], why: ['IV antibiotics are the main treatment. The germ decides which one', 'Antibiotics are the cornerstone of treatment for IE'] },
       { cls: 'cephalosporins', drugs: ['cefazolin'], why: ['One of the antibiotics used for endocarditis', 'Endocarditis', 'fda:cefazolin'] },
       { cls: 'aminoglycoside', why: ['Added to another antibiotic for some germs', 'in combination with rifampin and an aminoglycoside', 'fda:vancomycin'] },
     ],

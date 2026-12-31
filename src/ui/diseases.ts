@@ -123,7 +123,7 @@ function draw(view: HTMLElement, b: Book, c: Condition) {
       ${c.meds.map((m) => {
         const k = b.CLASS[m.cls];
         const cat = b.MED_CAT[k.cat];
-        return `<div class="hb-med" style="--c:${cat.color}"><h3><a ${link(`meds/${k.cat}/${k.id}`)}>${esc(k.name)}</a>${k.hint ? `<small>${esc(k.hint)}</small>` : ''}</h3>
+        return `<div class="hb-med" style="--c:${cat.color}"><h3><a ${link(`meds/${k.cat}/${k.id}`)}>${esc(m.name || k.name)}</a>${k.hint && !m.name ? `<small>${esc(k.hint)}</small>` : ''}</h3>
           <p>${esc(m.why[0])}${proofHTML(b, m.why[1], m.why[2] || src)}</p>
           <div class="hb-drugs" data-drugs="${b.drugsFor(m).join(' ')}"></div></div>`;
       }).join('')}

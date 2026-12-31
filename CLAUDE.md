@@ -3,7 +3,7 @@
 Handbook (diseases, medications, skills) and 3D clinical-judgment game for nurses (Vite, Three.js, TypeScript) with a serverless AWS API. See README.md for the code map.
 
 ## Content rule
-Assume nothing. Every clinical fact must trace to an official source: FDA label, Health Canada DPD, a Canadian nursing regulator, ISMP Canada, CNA, NCSBN, NHLBI, CDC, NIMH, MedlinePlus, Heart & Stroke Canada, a BCcampus open textbook or an Open RN textbook (`wtcs.pressbooks.pub`; both CC BY 4.0). The audience is Canadian nurses: Canadian brand names and SI units. Do not copy from copyrighted textbooks.
+Assume nothing. Every clinical fact must trace to an official source: FDA label, Health Canada DPD, a Canadian nursing regulator, ISMP Canada, CNA, NCSBN, NHLBI, CDC, NIMH, MedlinePlus, Heart & Stroke Canada, Thrombosis Canada, WHO, a BCcampus open textbook or an Open RN textbook (`wtcs.pressbooks.pub`; both CC BY 4.0). The audience is Canadian nurses: Canadian brand names and SI units. Do not copy from copyrighted textbooks.
 
 AI-made content follows the same rule: every statement carries a quote that `server/src/evidence.ts` finds in the source. Keep those checks. Pictures come from `public/atlas` or DailyMed; never from an image generator.
 

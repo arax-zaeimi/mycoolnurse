@@ -22,6 +22,8 @@ export interface Condition {
   name: string;
   /** Other names nurses search for. */
   aka?: string[];
+  /** Words that also find this page but are not another name for it: a symptom, a short form. */
+  search?: string[];
   sys: string;
   /** Keys of SOURCES. The first one is where a fact's words are, unless the fact names another. */
   src: string[];
@@ -35,7 +37,7 @@ export interface Condition {
   care: { watch: Fact[]; act: Fact[]; teach: Fact[] };
   tests: (readonly [name: string, text: string, quote: string, src?: string])[];
   /** Drug classes (meds.ts), and why they are used here. `drugs` narrows the class to the ones that fit. */
-  meds: { cls: string; why: Fact; drugs?: string[] }[];
+  meds: { cls: string; why: Fact; drugs?: string[]; /** Shown instead of the class name, when the class name would say too much. */ name?: string }[];
   /** Medicines worth knowing that the Drug Library doesn't have. */
   medsNote?: Fact;
   /** Pages of the picture atlas (Skills) that show how to do what this page says. */

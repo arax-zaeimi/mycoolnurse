@@ -46,6 +46,7 @@ export const MED_CLASSES: MedClass[] = [
     what: ['An angiotensin blocker (valsartan) with a neprilysin inhibitor (sacubitril)', 'contains a neprilysin inhibitor, sacubitril, and an angiotensin receptor blocker, valsartan'],
     check: [
       ['Lowers blood pressure and can cause symptomatic hypotension', 'lowers blood pressure and may cause symptomatic hypotension'],
+      ['Never with an ACE inhibitor: when switching, leave 36 hours between them', 'Do not administer within 36 hours of switching from or to an ACE inhibitor'],
       ['Angioedema: stop at once and watch the airway', 'If angioedema occurs, discontinue ENTRESTO immediately, provide appropriate therapy, and monitor for airway compromise'],
     ],
   },
@@ -169,6 +170,7 @@ export const MED_CLASSES: MedClass[] = [
       ['Serious bleeding', 'increases the risk of bleeding and can cause serious, potentially fatal, bleeding'],
       ['Stopping early raises the risk of a clot', 'in the absence of adequate alternative anticoagulation, increases the risk of thrombotic events'],
       ['Spinal or epidural: risk of a hematoma', 'are at risk of developing an epidural or spinal hematoma'],
+      ['Artificial heart valve: not recommended', 'Prosthetic heart valves: ELIQUIS use not recommended'],
     ],
   },
   {

@@ -14,6 +14,8 @@ export const SOURCE_HOSTS = [
   'opentextbc.ca',
   // Open RN nursing textbooks (WisTech Open, CC BY 4.0): the handbook's disease pages quote them
   'wtcs.pressbooks.pub',
+  // National clinical guides on blood clots
+  'thrombosiscanada.ca',
 ];
 
 export function isOfficialUrl(raw: string): boolean {
